@@ -1,8 +1,8 @@
 <div align="center">
 
-# rmcl
+# seraph
 
-> **Development notice:** This project is not abandoned. I am taking a short break and expect to resume active development within a month at the latest. In the meantime, I will continue to review and merge pull requests and other contributions.
+> Enhanced fork of [rmcl](https://github.com/objz/rmcl) - mostly for my own personal use.
 
 [![Contributors][contributors-shield]][contributors-url]
 [![Forks][forks-shield]][forks-url]
@@ -10,10 +10,9 @@
 [![Issues][issues-shield]][issues-url]
 [![GPL-3.0 License][license-shield]][license-url]
 
-**R**usty **M**ine**C**raft **L**auncher. or **R**ust **M**ine**C**raft c**L**i. pick whichever sounds better to you.
+Rust based Minecraft CLI/TUI launcher
 
 ![screenshot](assets/screenshot.png)
-
 
 ![modpage](assets/modpage.png)
 
@@ -52,89 +51,6 @@ Browse Modrinth and CurseForge modpacks or import Modrinth, CurseForge, and Mult
 ## installation
 
 [![GitHub release](https://img.shields.io/github/v/release/xsyanic/seraph?style=for-the-badge&logo=github)](https://github.com/xsyanic/seraph/releases)
-
-### macOS / Linux
-
-prebuilt archives are attached to each GitHub release.
-
-[![Homebrew tap](https://img.shields.io/badge/homebrew-objz%2Ftap-FBB040?style=for-the-badge&logo=homebrew)](https://github.com/objz/homebrew-tap)
-
-```sh
-# Homebrew
-brew install objz/tap/rmcl
-```
-
-Linux archives and Homebrew installations require the system `libxcb` runtime
-package (`libxcb1` on Debian/Ubuntu, `libxcb` on Arch).
-
-An ARM64 launcher build still needs Minecraft natives for that platform. For
-example, Minecraft 1.20.1 supplies macOS ARM64 natives but no Linux ARM64 natives;
-using a custom GLFW library alone does not provide the other required libraries.
-
-### Windows
-
-release builds include a `.zip` archive and an `.msi`. WinGet packages are
-submitted from release CI and become available after review.
-
-[![WinGet](https://img.shields.io/badge/winget-Objz.Rmcl-0078D4?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTF2MTFIMHptMTMgMGgxMXYxMUgxM3pNMCAxM2gxMXYxMUgwem0xMyAwaDExdjExSDEzeiIvPjwvc3ZnPg%3D%3D)](https://winstall.app/apps/Objz.Rmcl)
-```powershell
-# WinGet
-winget install Objz.Rmcl
-```
-
-### Arch Linux
-
-[![AUR rmcl](https://img.shields.io/aur/version/rmcl?style=for-the-badge&logo=archlinux)](https://aur.archlinux.org/packages/rmcl)
-[![AUR rmcl-bin](https://img.shields.io/aur/version/rmcl-bin?style=for-the-badge&logo=archlinux)](https://aur.archlinux.org/packages/rmcl-bin)
-[![AUR rmcl-git](https://img.shields.io/aur/version/rmcl-git?style=for-the-badge&logo=archlinux)](https://aur.archlinux.org/packages/rmcl-git)
-
-```sh
-# from source (release tarball)
-paru -S rmcl
-
-# prebuilt binary
-paru -S rmcl-bin
-
-# latest git
-paru -S rmcl-git
-```
-
-### Nix
-
-[![Nix](https://img.shields.io/badge/nix-5277C4?style=for-the-badge&logo=nixos&logoColor=white)](https://github.com/xsyanic/seraph)
-
-```sh
-nix run github:xsyanic/seraph
-nix profile install github:xsyanic/seraph
-```
-
-the flake builds rmcl from source. To use your own key instead, override it
-at build time:
-
-```sh
-CURSEFORGE_API_KEY=your-key nix build --impure .#
-```
-
-Minecraft 1.12 and older currently fail to launch because rmcl doesn't pass
-`-Djava.library.path` for legacy version profiles.
-
-### Cargo
-
-[![crates.io](https://img.shields.io/crates/v/rmcl?style=for-the-badge&logo=rust)](https://crates.io/crates/rmcl)
-```sh
-cargo install rmcl
-```
-
-### from source
-
-requires a Rust toolchain and a JDK (`javac` and `jar` on `PATH`).
-Linux builds also require the libxcb development package (`libxcb1-dev` on Debian/Ubuntu, `libxcb` on Arch).
-
-```sh
-git clone https://github.com/xsyanic/seraph.git
-cd rmcl
-cargo build --release
-```
 
 ---
 
@@ -319,7 +235,7 @@ contributions are welcome. fork it, branch it, PR it. see [CONTRIBUTING.md](CONT
 ---
 
 ## license
-Copyright (C) 2026 Constantin Bauer
+Copyright (C) 2026 xsyanic, Constantin Bauer
 
 This project is licensed under the GNU General Public License v3.0. see [LICENSE](LICENSE).
 
