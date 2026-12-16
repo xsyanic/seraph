@@ -17,7 +17,7 @@
 
 ![modpage](assets/modpage.png)
 
-[Report Bug](https://github.com/objz/rmcl/issues) · [Request Feature](https://github.com/objz/rmcl/issues)
+[Report Bug](https://github.com/xsyanic/seraph/issues) · [Request Feature](https://github.com/xsyanic/seraph/issues)
 
 </div>
 
@@ -51,7 +51,7 @@ Browse Modrinth and CurseForge modpacks or import Modrinth, CurseForge, and Mult
 
 ## installation
 
-[![GitHub release](https://img.shields.io/github/v/release/objz/rmcl?style=for-the-badge&logo=github)](https://github.com/objz/rmcl/releases)
+[![GitHub release](https://img.shields.io/github/v/release/xsyanic/seraph?style=for-the-badge&logo=github)](https://github.com/xsyanic/seraph/releases)
 
 ### macOS / Linux
 
@@ -101,11 +101,11 @@ paru -S rmcl-git
 
 ### Nix
 
-[![Nix](https://img.shields.io/badge/nix-5277C4?style=for-the-badge&logo=nixos&logoColor=white)](https://github.com/objz/rmcl)
+[![Nix](https://img.shields.io/badge/nix-5277C4?style=for-the-badge&logo=nixos&logoColor=white)](https://github.com/xsyanic/seraph)
 
 ```sh
-nix run github:objz/rmcl
-nix profile install github:objz/rmcl
+nix run github:xsyanic/seraph
+nix profile install github:xsyanic/seraph
 ```
 
 the flake builds rmcl from source. To use your own key instead, override it
@@ -131,7 +131,7 @@ requires a Rust toolchain and a JDK (`javac` and `jar` on `PATH`).
 Linux builds also require the libxcb development package (`libxcb1-dev` on Debian/Ubuntu, `libxcb` on Arch).
 
 ```sh
-git clone https://github.com/objz/rmcl.git
+git clone https://github.com/xsyanic/seraph.git
 cd rmcl
 cargo build --release
 ```
@@ -325,13 +325,13 @@ This project is licensed under the GNU General Public License v3.0. see [LICENSE
 
 ---
 
-[contributors-shield]: https://img.shields.io/github/contributors/objz/rmcl.svg?style=for-the-badge
-[contributors-url]: https://github.com/objz/rmcl/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/objz/rmcl.svg?style=for-the-badge
-[forks-url]: https://github.com/objz/rmcl/network/members
-[stars-shield]: https://img.shields.io/github/stars/objz/rmcl.svg?style=for-the-badge
-[stars-url]: https://github.com/objz/rmcl/stargazers
-[issues-shield]: https://img.shields.io/github/issues/objz/rmcl.svg?style=for-the-badge
-[issues-url]: https://github.com/objz/rmcl/issues
-[license-shield]: https://img.shields.io/github/license/objz/rmcl.svg?style=for-the-badge
-[license-url]: https://github.com/objz/rmcl/blob/master/LICENSE
+[contributors-shield]: https://img.shields.io/github/contributors/xsyanic/seraph.svg?style=for-the-badge
+[contributors-url]: https://github.com/xsyanic/seraph/graphs/contributors
+[forks-shield]: https://img.shields.io/github/forks/xsyanic/seraph.svg?style=for-the-badge
+[forks-url]: https://github.com/xsyanic/seraph/network/members
+[stars-shield]: https://img.shields.io/github/stars/xsyanic/seraph.svg?style=for-the-badge
+[stars-url]: https://github.com/xsyanic/seraph/stargazers
+[issues-shield]: https://img.shields.io/github/issues/xsyanic/seraph.svg?style=for-the-badge
+[issues-url]: https://github.com/xsyanic/seraph/issues
+[license-shield]: https://img.shields.io/github/license/xsyanic/seraph.svg?style=for-the-badge
+[license-url]: https://github.com/xsyanic/seraph/blob/master/LICENSE

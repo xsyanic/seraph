@@ -25,12 +25,12 @@ jobs:
           $tag = $plan.announcement_tag
           $version = $plan.releases[0].app_version
           $identifier = 'Objz.Rmcl'
-          $packagePath = "manifests/o/Objz/Rmcl/$version"
+          $packagePath = "manifests/o/xsyanic/seraph/$version"
           $assetPath = "winget-manifest-$version.zip"
           $installerFile = 'rmcl-x86_64-pc-windows-msvc.msi'
           $checksumFile = "$installerFile.sha256"
-          $installerUrl = "https://github.com/objz/rmcl/releases/download/$tag/$installerFile"
-          $checksumUrl = "https://github.com/objz/rmcl/releases/download/$tag/$checksumFile"
+          $installerUrl = "https://github.com/xsyanic/seraph/releases/download/$tag/$installerFile"
+          $checksumUrl = "https://github.com/xsyanic/seraph/releases/download/$tag/$checksumFile"
 
           New-Item -ItemType Directory -Path $packagePath -Force | Out-Null
           Invoke-WebRequest -Uri $checksumUrl -OutFile "$packagePath/$checksumFile"
@@ -74,12 +74,12 @@ jobs:
             'PackageLocale: en-US'
             'Publisher: objz'
             'PublisherUrl: https://github.com/objz'
-            'PublisherSupportUrl: https://github.com/objz/rmcl/issues'
+            'PublisherSupportUrl: https://github.com/xsyanic/seraph/issues'
             'Author: objz'
             'PackageName: rmcl'
-            'PackageUrl: https://github.com/objz/rmcl'
+            'PackageUrl: https://github.com/xsyanic/seraph'
             'License: GPL-3.0-only'
-            'LicenseUrl: https://github.com/objz/rmcl/blob/master/LICENSE'
+            'LicenseUrl: https://github.com/xsyanic/seraph/blob/master/LICENSE'
             'Copyright: Copyright (c) objz'
             'ShortDescription: Minecraft launcher TUI'
             'Description: A fully featured Minecraft launcher TUI with Microsoft account authentication, instance management, mod loaders, imports, content management, and launch support.'

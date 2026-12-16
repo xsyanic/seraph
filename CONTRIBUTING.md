@@ -6,7 +6,7 @@ you spend time implementing it.
 
 ## Reporting bugs
 
-Search the [existing issues](https://github.com/objz/rmcl/issues) before opening a
+Search the [existing issues](https://github.com/xsyanic/seraph/issues) before opening a
 new one. Include your rmcl version, operating system, steps to reproduce, and what
 you expected to happen. For game-launch problems, include the Minecraft version
 and mod loader; for TUI problems, include your terminal and a screenshot if useful.

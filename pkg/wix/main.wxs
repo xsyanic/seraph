@@ -88,7 +88,7 @@
         <Directory Id='TARGETDIR' Name='SourceDir'>
             <Directory Id='$(var.PlatformProgramFilesFolder)' Name='PFiles'>
                 <Directory Id='APPLICATIONFOLDER' Name='rmcl'>
-                    
+
                     <Directory Id='Bin' Name='bin'>
                         <Component Id='Path' Guid='E5863AC2-13FC-45C8-B79D-55338F371A8A' KeyPath='yes'>
                             <Environment
@@ -122,7 +122,7 @@
             AllowAdvertise='no'
             Display='expand'
             Absent='disallow'>
-            
+
             <ComponentRef Id='binary0'/>
 
             <Feature
@@ -137,20 +137,20 @@
 
         <SetProperty Id='ARPINSTALLLOCATION' Value='[APPLICATIONFOLDER]' After='CostFinalize'/>
 
-        
-        <Property Id='ARPHELPLINK' Value='https://github.com/objz/rmcl'/>
-        
+
+        <Property Id='ARPHELPLINK' Value='https://github.com/xsyanic/seraph'/>
+
         <UI>
             <UIRef Id='WixUI_FeatureTree'/>
-            
+
             <Publish Dialog='WelcomeDlg' Control='Next' Event='NewDialog' Value='CustomizeDlg' Order='99'>1</Publish>
             <Publish Dialog='CustomizeDlg' Control='Back' Event='NewDialog' Value='WelcomeDlg' Order='99'>1</Publish>
 
         </UI>
 
-        
-        
-        
+
+
+
     </Product>
 
 </Wix>

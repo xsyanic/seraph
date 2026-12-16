@@ -55,7 +55,7 @@
 
         meta = with pkgs.lib; {
           description = "A fully featured Minecraft TUI launcher";
-          homepage = "https://github.com/objz/rmcl";
+          homepage = "https://github.com/xsyanic/seraph";
           license = licenses.gpl3Only;
           mainProgram = "rmcl";
         };
