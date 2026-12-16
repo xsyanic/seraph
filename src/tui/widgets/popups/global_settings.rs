@@ -7,7 +7,7 @@ use ratatui::{
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Clear, ListItem, Paragraph},
+    widgets::{Block, Borders, Clear, ListItem, Paragraph, ScrollbarState},
 };
 use ratatui_textarea::TextArea;
 
@@ -863,7 +863,7 @@ fn available_themes() -> Vec<String> {
 
 pub fn popup_rect(area: Rect, state: &State) -> Rect {
     let form_width = (area.width * 86 / 100).saturating_sub(2);
-    let form_height = 38
+    let form_height = 40
         + tagged_row_count(&state.config.defaults.jvm_args, form_width).saturating_sub(1) as u16
         + tagged_row_count(
             &environment_labels(&state.config.defaults.environment),
@@ -1041,6 +1041,15 @@ fn render_java_picker(frame: &mut Frame, area: Rect, state: &mut State) {
 
 fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
     let theme = THEME.as_ref();
+    let list_area = Rect {
+        width: area.width.saturating_sub(1),
+        ..area
+    };
+    let scrollbar_area = Rect {
+        x: area.x.saturating_add(area.width.saturating_sub(1)),
+        width: 1,
+        ..area
+    };
     let sections: [(&str, &[usize]); 6] = [
         ("Appearance", &[0, 1, 2, 24]),
         ("Launch Defaults", &[3, 4, 5, 6, 7, 8, 9]),
@@ -1066,7 +1075,7 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
                     state.editing.is_some(),
                     jvm_args,
                     "no arguments",
-                    area.width,
+                    list_area.width,
                 ),
                 9 => tagged_value_lines(
                     global_field_line(state, *index, label).spans,
@@ -1074,7 +1083,7 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
                     state.editing.is_some(),
                     &environment,
                     "no variables",
-                    area.width,
+                    list_area.width,
                 ),
                 23 => vec![maintenance_line(state)],
                 _ => vec![global_field_line(state, *index, label)],
@@ -1083,19 +1092,55 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
         }
     }
 
+    let mut selected_start = 0;
+    let mut selected_height = 1;
+    let mut content_height = 0u16;
+    for (field, lines) in &rows {
+        let height = lines.len() as u16;
+        if *field == Some(state.selected) {
+            selected_start = content_height;
+            selected_height = height;
+        }
+        content_height = content_height.saturating_add(height);
+    }
+    let scroll = selected_start
+        .saturating_add(selected_height)
+        .saturating_sub(area.height);
+    if content_height > list_area.height {
+        let mut scrollbar_state = ScrollbarState::new(
+            usize::from(content_height.saturating_sub(list_area.height)),
+        )
+        .position(usize::from(scroll));
+        frame.render_stateful_widget(
+            crate::tui::widgets::scrollbar(theme.text_dim()),
+            scrollbar_area,
+            &mut scrollbar_state,
+        );
+    }
     let mut row_start = 0u16;
     for (field, lines) in rows {
         let height = lines.len() as u16;
-        if row_start >= area.height {
+        let row_end = row_start.saturating_add(height);
+        if row_end <= scroll {
+            row_start = row_end;
+            continue;
+        }
+        let offset = scroll.saturating_sub(row_start);
+        let visible_height = height
+            .saturating_sub(offset)
+            .min(list_area.height.saturating_sub(row_start.saturating_sub(scroll)));
+        if visible_height == 0 {
             break;
         }
-        let y = area.y.saturating_add(row_start);
-        let visible_height = height.min(area.height.saturating_sub(row_start));
+        let y = area
+            .y
+            .saturating_add(row_start.saturating_sub(scroll));
         let selected = field == Some(state.selected);
         frame.render_widget(
             Paragraph::new(
                 lines
                     .into_iter()
+                    .skip(offset as usize)
                     .take(visible_height as usize)
                     .collect::<Vec<_>>(),
             )
@@ -1107,7 +1152,7 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
             Rect {
                 y,
                 height: visible_height,
-                ..area
+            ..list_area
             },
         );
         if let Some(field @ (3 | 4)) = field {
@@ -1115,9 +1160,9 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
             render_memory_gauge(
                 frame,
                 Rect {
-                    x: area.x.saturating_add(20),
-                    y: area.y.saturating_add(row_start),
-                    width: area.width.saturating_sub(21),
+                    x: list_area.x.saturating_add(20),
+                    y,
+                    width: list_area.width.saturating_sub(21),
                     height: 1,
                 },
                 &value,
@@ -1131,14 +1176,14 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
             frame.render_widget(
                 editor,
                 Rect {
-                    x: area.x.saturating_add(20),
-                    y: area.y.saturating_add(row_start),
-                    width: area.width.saturating_sub(20),
+                    x: list_area.x.saturating_add(20),
+                    y,
+                    width: list_area.width.saturating_sub(20),
                     height: 1,
                 },
             );
         }
-        row_start = row_start.saturating_add(height);
+        row_start = row_end;
     }
 }
 
@@ -1705,6 +1750,7 @@ mod tests {
         let mut state =
             State::with_detected_image_protocol(ratatui_image::picker::ProtocolType::Kitty);
         state.selected = 23;
+        state.config.ui.image_protocol = ImageProtocol::Auto;
         state.config.defaults.jvm_args = vec!["-Xfoo".to_owned()];
         state
             .config
@@ -1736,5 +1782,25 @@ mod tests {
         );
         assert_eq!(screen.matches("-Xfoo").count(), 1);
         assert_eq!(screen.matches("FOO=bar").count(), 1);
+    }
+
+    #[test]
+    fn short_launcher_settings_window_scrolls_to_selected_field() {
+        let mut state = State::new();
+        state.selected = 23;
+        let backend = ratatui::backend::TestBackend::new(100, 18);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+
+        terminal
+            .draw(|frame| {
+                let area = popup_rect(frame.area(), &state);
+                render(frame, area, &mut state);
+            })
+            .unwrap();
+
+        let screen = terminal.backend().to_string();
+        assert!(screen.contains("Clear caches"));
+        assert!(screen.contains('║'));
+        assert!(!screen.contains("Appearance"));
     }
 }
