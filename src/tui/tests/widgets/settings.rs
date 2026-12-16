@@ -91,6 +91,24 @@ fn narrow_settings_shows_the_selected_pane() {
 }
 
 #[test]
+fn settings_pane_navigation_places_profile_right_and_info_left() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut state = SettingsState::new(tmp.path().to_path_buf(), tmp.path().join("instances"));
+
+    assert_eq!(state.pane, SettingsPane::Info);
+    assert!(matches!(
+        handle_key(&KeyEvent::from(KeyCode::Char('h')), &mut state, None),
+        SettingsAction::None
+    ));
+    assert_eq!(state.pane, SettingsPane::Info);
+    assert!(matches!(
+        handle_key(&KeyEvent::from(KeyCode::Char('l')), &mut state, None),
+        SettingsAction::None
+    ));
+    assert_eq!(state.pane, SettingsPane::Profile);
+}
+
+#[test]
 fn cached_settings_render_immediately_and_keep_configuration_values_current() {
     let _guard = crate::tests::TEST_LOCK
         .lock()

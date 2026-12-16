@@ -1,5 +1,6 @@
 ---
 source: src/tui/tests/snapshots.rs
+assertion_line: 88
 expression: ui.screen()
 ---
 "╭Instances─────────╮╭Content───────────────────────────────────────────────────────────────────────╮"
@@ -26,7 +27,7 @@ expression: ui.screen()
 "│                  ││                                                                              │"
 "│                  ││                                                                              │"
 "│                  ││                                                                              │"
-"│                  │╰[l] launch  [⏎] content  [Shift+⏎] open dir  [Esc] kill  [a] add  [m] modpacks╯"
+"│                  │╰[l] launch  [s] settings  [⏎] content  [Shift+⏎] open dir  [Esc] kill  [a] add╯"
 "│                  │╭Accounts─────────╮╭Settings───────────────────────────╮╭Overview──────────────╮"
 "│                  ││No accounts.     ││No instance selected.              ││Ready                 │"
 "│                  ││                 ││                                   ││                      │"

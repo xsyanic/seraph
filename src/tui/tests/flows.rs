@@ -105,6 +105,7 @@ fn ctrl_arrows_do_not_escape_modal_input() {
     assert_eq!(ui.app.focused, FocusedArea::Account);
 
     ui.app.focused = FocusedArea::Settings;
+    ui.key(KeyCode::Right);
     ui.key(KeyCode::Char('a'));
     ui.key_with(KeyCode::Right, KeyModifiers::CONTROL);
     assert_eq!(ui.app.focused, FocusedArea::Settings);
@@ -1260,12 +1261,24 @@ fn selected_unlinked_content_shows_only_the_badge() {
 }
 
 #[test]
+fn instances_panel_s_opens_instance_settings() {
+    let mut ui = UiHarness::new();
+    ui.add_instance("shortcut-test");
+    ui.app.focused = FocusedArea::Instances;
+
+    ui.key(KeyCode::Char('s'));
+
+    assert_eq!(ui.app.focused, FocusedArea::InstanceSettings);
+    ui.draw();
+    assert!(ui.screen().contains("Instance Settings · shortcut-test"));
+}
+
+#[test]
 fn settings_panel_routes_legacy_edit_keys_to_tui_popups() {
     let mut ui = UiHarness::new();
     ui.add_instance("settings-test");
     ui.app.focused = FocusedArea::Settings;
 
-    ui.key(KeyCode::Right);
     ui.key(KeyCode::Char('s'));
     assert_eq!(ui.app.focused, FocusedArea::InstanceSettings);
     ui.draw();
@@ -1357,8 +1370,7 @@ fn runtime_settings_use_the_shared_confirmation_popup() {
     let mut ui = UiHarness::new();
     ui.add_instance("runtime-test");
     ui.app.focused = FocusedArea::Settings;
-    ui.key(KeyCode::Right);
-    ui.key(KeyCode::Char('e'));
+    ui.key(KeyCode::Char('s'));
     ui.app
         .instance_settings
         .as_mut()
@@ -1723,6 +1735,7 @@ fn settings_panel_keeps_direct_profile_management() {
     std::fs::create_dir_all(ui.instance_path("profile-test").join("minecraft")).unwrap();
     ui.app.focused = FocusedArea::Settings;
 
+    ui.key(KeyCode::Right);
     ui.key(KeyCode::Char('a'));
     for character in "main".chars() {
         ui.key(KeyCode::Char(character));

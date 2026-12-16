@@ -10,9 +10,8 @@ fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::new(code, KeyModifiers::NONE)
 }
 
-/*
 #[test]
-fn offline_account_requires_a_microsoft_account_and_can_be_dismissed() {
+fn offline_account_can_be_added_without_a_microsoft_account() {
     let temp = tempfile::tempdir().unwrap();
     let mut state = AccountState {
         store: AccountStore::empty_for_test(temp.path().join("accounts.json")),
@@ -24,12 +23,15 @@ fn offline_account_requires_a_microsoft_account_and_can_be_dismissed() {
     assert!(matches!(state.add_mode, AddMode::ChooseType));
 
     assert!(handle_key(&key(KeyCode::Char('o')), &mut state));
-    assert!(matches!(state.add_mode, AddMode::OfflineBlocked));
-
-    assert!(handle_key(&key(KeyCode::Esc), &mut state));
+    assert!(matches!(state.add_mode, AddMode::OfflineNameInput(_)));
+    for character in "Steve".chars() {
+        assert!(handle_key(&key(KeyCode::Char(character)), &mut state));
+    }
+    assert!(handle_key(&key(KeyCode::Enter), &mut state));
     assert!(matches!(state.add_mode, AddMode::None));
+    assert_eq!(state.store.accounts.len(), 1);
+    assert_eq!(state.store.accounts[0].account_type, AccountType::Offline);
 }
-*/
 
 #[test]
 fn a_cancelled_login_cannot_publish_the_next_attempts_device_code() {
@@ -89,4 +91,31 @@ fn account_type_popup_uses_the_theme_surface() {
         terminal.backend().buffer().cell((11, 3)).unwrap().bg,
         THEME.as_ref().surface()
     );
+}
+
+#[test]
+fn device_code_popup_shows_browser_and_cancel_keybinds() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut state = AccountState {
+        store: AccountStore::empty_for_test(temp.path().join("accounts.json")),
+        list_state: Default::default(),
+        add_mode: AddMode::DeviceCodeWaiting {
+            info: DeviceCodeInfo {
+                user_code: "ABCD".to_owned(),
+                verification_uri: "https://example.com/device".to_owned(),
+            },
+            pending: auth::MicrosoftAuth::default(),
+        },
+    };
+    let mut terminal = Terminal::new(TestBackend::new(60, 12)).unwrap();
+
+    terminal
+        .draw(|frame| render(frame, frame.area(), FocusedArea::Account, &mut state))
+        .unwrap();
+    let screen = terminal.backend().to_string();
+
+    assert!(screen.contains("b"));
+    assert!(screen.contains("open in browser"));
+    assert!(screen.contains("Esc"));
+    assert!(screen.contains("cancel"));
 }

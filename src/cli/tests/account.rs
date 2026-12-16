@@ -28,18 +28,16 @@ fn creates_offline_account_after_microsoft_account_exists() {
     assert_eq!(store.accounts[1].account_type, AccountType::Offline);
 }
 
-/*
 #[test]
-fn rejects_offline_account_before_microsoft_account_exists() {
+fn creates_offline_account_without_a_microsoft_account() {
     let temp = tempfile::tempdir().unwrap();
     let mut store = AccountStore::empty_for_test(temp.path().join("accounts.json"));
-    let err = add_offline_account(&mut store, "Steve")
-        .expect_err("offline account should require a microsoft account");
+    add_offline_account(&mut store, "Steve").expect("offline account should be added");
 
-    assert!(err.to_string().contains("Microsoft account"));
-    assert!(store.accounts.is_empty());
+    assert_eq!(store.accounts.len(), 1);
+    assert_eq!(store.accounts[0].username, "Steve");
+    assert_eq!(store.accounts[0].account_type, AccountType::Offline);
 }
-*/
 
 #[test]
 fn rejects_empty_offline_username() {

@@ -1107,10 +1107,9 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
         .saturating_add(selected_height)
         .saturating_sub(area.height);
     if content_height > list_area.height {
-        let mut scrollbar_state = ScrollbarState::new(
-            usize::from(content_height.saturating_sub(list_area.height)),
-        )
-        .position(usize::from(scroll));
+        let mut scrollbar_state =
+            ScrollbarState::new(usize::from(content_height.saturating_sub(list_area.height)))
+                .position(usize::from(scroll));
         frame.render_stateful_widget(
             crate::tui::widgets::scrollbar(theme.text_dim()),
             scrollbar_area,
@@ -1126,15 +1125,15 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
             continue;
         }
         let offset = scroll.saturating_sub(row_start);
-        let visible_height = height
-            .saturating_sub(offset)
-            .min(list_area.height.saturating_sub(row_start.saturating_sub(scroll)));
+        let visible_height = height.saturating_sub(offset).min(
+            list_area
+                .height
+                .saturating_sub(row_start.saturating_sub(scroll)),
+        );
         if visible_height == 0 {
             break;
         }
-        let y = area
-            .y
-            .saturating_add(row_start.saturating_sub(scroll));
+        let y = area.y.saturating_add(row_start.saturating_sub(scroll));
         let selected = field == Some(state.selected);
         frame.render_widget(
             Paragraph::new(
@@ -1152,7 +1151,7 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
             Rect {
                 y,
                 height: visible_height,
-            ..list_area
+                ..list_area
             },
         );
         if let Some(field @ (3 | 4)) = field {
@@ -1787,7 +1786,10 @@ mod tests {
     #[test]
     fn short_launcher_settings_window_scrolls_to_selected_field() {
         let mut state = State::new();
-        state.selected = 23;
+        for _ in 0..24 {
+            state.handle_key(&KeyEvent::from(KeyCode::Down));
+        }
+        assert_eq!(state.selected, 23);
         let backend = ratatui::backend::TestBackend::new(100, 18);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
 
