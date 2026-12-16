@@ -49,7 +49,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "rmcl") | .version')
+          version=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "seraph") | .version')
           python3 scripts/release-version.py --check
           python3 scripts/release-version.py "$version"
 

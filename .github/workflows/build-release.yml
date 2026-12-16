@@ -247,135 +247,17 @@ jobs:
 
           | File | Platform | Checksum |
           | --- | --- | --- |
-          | [rmcl-aarch64-apple-darwin.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-aarch64-apple-darwin.tar.xz) | Apple Silicon macOS | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-aarch64-apple-darwin.tar.xz.sha256) |
-          | [rmcl-x86_64-apple-darwin.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-x86_64-apple-darwin.tar.xz) | Intel macOS | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-x86_64-apple-darwin.tar.xz.sha256) |
-          | [rmcl-x86_64-pc-windows-msvc.zip](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-x86_64-pc-windows-msvc.zip) | x64 Windows | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-x86_64-pc-windows-msvc.zip.sha256) |
-          | [rmcl-x86_64-pc-windows-msvc.msi](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-x86_64-pc-windows-msvc.msi) | x64 Windows | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-x86_64-pc-windows-msvc.msi.sha256) |
-          | [rmcl-aarch64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-aarch64-unknown-linux-gnu.tar.xz) | ARM64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-aarch64-unknown-linux-gnu.tar.xz.sha256) |
-          | [rmcl-x86_64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-x86_64-unknown-linux-gnu.tar.xz) | x64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/rmcl-x86_64-unknown-linux-gnu.tar.xz.sha256) |
+          | [seraph-aarch64-apple-darwin.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-aarch64-apple-darwin.tar.xz) | Apple Silicon macOS | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-aarch64-apple-darwin.tar.xz.sha256) |
+          | [seraph-x86_64-apple-darwin.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-apple-darwin.tar.xz) | Intel macOS | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-apple-darwin.tar.xz.sha256) |
+          | [seraph-x86_64-pc-windows-msvc.zip](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.zip) | x64 Windows | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.zip.sha256) |
+          | [seraph-x86_64-pc-windows-msvc.msi](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.msi) | x64 Windows | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.msi.sha256) |
+          | [seraph-aarch64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-aarch64-unknown-linux-gnu.tar.xz) | ARM64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-aarch64-unknown-linux-gnu.tar.xz.sha256) |
+          | [seraph-x86_64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-unknown-linux-gnu.tar.xz) | x64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-unknown-linux-gnu.tar.xz.sha256) |
 
           ## installation
 
-          release archives and installers are attached above. package-manager releases can take a little longer to become available.
+          release archives and installers are attached above.
 
-          ### Cargo
-
-          \`\`\`
-          cargo install rmcl
-          \`\`\`
-
-          ### Homebrew
-
-          \`\`\`
-          brew install objz/tap/rmcl
-          \`\`\`
-
-          ### WinGet
-
-          \`\`\`
-          winget install Objz.Rmcl
-          \`\`\`
-
-          $WINGET_MANIFEST_NOTE
-
-          ### AUR
-
-          \`\`\`
-          paru -S rmcl-bin
-          \`\`\`
           EOF
 
           gh release create "${{ needs.plan.outputs.tag }}" --target "$RELEASE_COMMIT" $PRERELEASE_FLAG --title "$ANNOUNCEMENT_TITLE" --notes-file "$RUNNER_TEMP/notes.txt" artifacts/*
-
-  publish-homebrew-formula:
-    needs:
-      - plan
-      - host
-    runs-on: "ubuntu-22.04"
-    env:
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      PLAN: ${{ needs.plan.outputs.val }}
-      HOMEBREW_TAP_REPOSITORY: "objz/homebrew-tap"
-      GITHUB_USER: "axo bot"
-      GITHUB_EMAIL: "admin+bot@axo.dev"
-    if: ${{ !fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: true
-          repository: ${{ env.HOMEBREW_TAP_REPOSITORY }}
-          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-      - name: Fetch homebrew formulae
-        uses: actions/download-artifact@v7
-        with:
-          pattern: artifacts-*
-          path: Formula/
-          merge-multiple: true
-      # This is extra complex because you can make your Formula name not match your app name
-      # so we need to find releases with a *.rb file, and publish with that filename.
-      - name: Commit formula files
-        run: |
-          git config --global user.name "${GITHUB_USER}"
-          git config --global user.email "${GITHUB_EMAIL}"
-          starting_commit="$(git rev-parse HEAD)"
-
-          for release in $(echo "$PLAN" | jq --compact-output '.releases[] | select([.artifacts[] | endswith(".rb")] | any)'); do
-            filename=$(echo "$release" | jq '.artifacts[] | select(endswith(".rb"))' --raw-output)
-            name=$(echo "$filename" | sed "s/\.rb$//")
-            version=$(echo "$release" | jq .app_version --raw-output)
-
-            export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
-            brew update
-            # We avoid reformatting user-provided data such as the app description and homepage.
-            brew style --except-cops FormulaAudit/Homepage,FormulaAudit/Desc,FormulaAuditStrict --fix "Formula/${filename}" || true
-
-            git add "Formula/${filename}"
-            if git diff --cached --quiet; then
-              echo "Formula/${filename} is unchanged"
-            else
-              git commit -m "${name} ${version}"
-            fi
-          done
-
-          if [ "$(git rev-parse HEAD)" = "$starting_commit" ]; then
-            echo "No Homebrew formula changes to push"
-          else
-            git push
-          fi
-
-  custom-publish-crates:
-    needs:
-      - plan
-      - host
-    if: ${{ !fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases }}
-    uses: ./.github/workflows/publish-crates.yml
-    with:
-      plan: ${{ needs.plan.outputs.val }}
-      dry_run: false
-    secrets: inherit
-    permissions:
-      "contents": "read"
-
-  custom-publish-aur:
-    needs:
-      - plan
-      - host
-    if: ${{ !fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases }}
-    uses: ./.github/workflows/publish-aur.yml
-    with:
-      plan: ${{ needs.plan.outputs.val }}
-    secrets: inherit
-    permissions:
-      "contents": "read"
-
-  custom-publish-winget:
-    needs:
-      - plan
-      - host
-    if: ${{ !fromJson(needs.plan.outputs.val).announcement_is_prerelease || fromJson(needs.plan.outputs.val).publish_prereleases }}
-    uses: ./.github/workflows/publish-winget.yml
-    with:
-      plan: ${{ needs.plan.outputs.val }}
-    secrets: inherit
-    permissions:
-      "contents": "write"

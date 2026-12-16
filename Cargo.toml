@@ -1,9 +1,9 @@
 [package]
-name = "rmcl"
+name = "seraph"
 version = "0.6.4"
-authors = ["objz"]
+authors = ["xsyanic", "objz"]
 edition = "2024"
-description = "A fully featured Minecraft TUI launcher"
+description = "A fully featured Minecraft TUI launcher; Fork of rmcl."
 repository = "https://github.com/xsyanic/seraph"
 homepage = "https://github.com/xsyanic/seraph"
 license = "GPL-3.0-only"
@@ -19,8 +19,11 @@ license = false
 eula = false
 
 [[bin]]
-name = "rmcl"
+name = "seraph"
 path = "src/main.rs"
+
+[lib]
+name = "rmcl"
 
 [dependencies]
 async-trait = "0.1"
