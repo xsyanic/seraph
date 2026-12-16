@@ -1266,7 +1266,7 @@ fn settings_panel_routes_legacy_edit_keys_to_tui_popups() {
     ui.app.focused = FocusedArea::Settings;
 
     ui.key(KeyCode::Right);
-    ui.key(KeyCode::Char('e'));
+    ui.key(KeyCode::Char('s'));
     assert_eq!(ui.app.focused, FocusedArea::InstanceSettings);
     ui.draw();
     assert!(ui.screen().contains("Instance Settings · settings-test"));

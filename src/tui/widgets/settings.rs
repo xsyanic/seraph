@@ -262,7 +262,7 @@ pub fn render(
                 ("Esc", " back"),
             ],
             SettingsPane::Info => &[
-                ("e", " instance"),
+                ("s", " instance"),
                 ("g", " launcher"),
                 ("h/l", " tab"),
                 ("Esc", " back"),
@@ -593,7 +593,7 @@ pub fn handle_key(
             state.list_state.selected = Some(cur.saturating_sub(1));
             SettingsAction::None
         }
-        KeyCode::Char('e') if state.pane == SettingsPane::Info => {
+        KeyCode::Char('s') if state.pane == SettingsPane::Info => {
             if instance.is_some() {
                 SettingsAction::OpenInstance
             } else {
