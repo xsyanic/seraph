@@ -26,7 +26,7 @@ use crate::tui::app::FocusedArea;
 
 use super::styled_title;
 
-const LOCAL_PROFILE_LABEL: &str = "instance default";
+const LOCAL_PROFILE_LABEL: &str = "(instance config)";
 
 #[derive(Default)]
 pub enum AddMode {
@@ -37,8 +37,8 @@ pub enum AddMode {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SettingsPane {
-    #[default]
     Profile,
+    #[default]
     Info,
 }
 
@@ -71,7 +71,7 @@ impl SettingsState {
             list_state: TuiListState::default(),
             profiles,
             add_mode: AddMode::None,
-            pane: SettingsPane::Profile,
+            pane: SettingsPane::Info,
             meta_dir,
             instances_dir,
             active_profile: None,
@@ -298,9 +298,9 @@ pub fn render(
                 Constraint::Percentage(50),
             ])
             .split(inner);
-        render_profile_list(frame, chunks[0], focused, state);
+        render_instance_info(frame, chunks[0], focused, state, instance);
         render_separator(frame, chunks[1], focused, state.pane);
-        render_instance_info(frame, chunks[2], focused, state, instance);
+        render_profile_list(frame, chunks[2], focused, state);
     } else {
         match state.pane {
             SettingsPane::Profile => render_profile_list(frame, inner, focused, state),
@@ -550,11 +550,11 @@ pub fn handle_key(
 
     match key_event.code {
         KeyCode::Char('h') | KeyCode::Left => {
-            state.pane = SettingsPane::Profile;
+            state.pane = SettingsPane::Info;
             SettingsAction::None
         }
         KeyCode::Char('l') | KeyCode::Right => {
-            state.pane = SettingsPane::Info;
+            state.pane = SettingsPane::Profile;
             SettingsAction::None
         }
         KeyCode::Enter if state.pane == SettingsPane::Profile => {

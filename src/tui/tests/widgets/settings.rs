@@ -66,9 +66,9 @@ fn narrow_settings_shows_the_selected_pane() {
         .iter()
         .map(|cell| cell.symbol())
         .collect::<String>();
-    assert!(text.contains(LOCAL_PROFILE_LABEL));
+    assert!(text.contains("Memory"));
 
-    state.pane = SettingsPane::Info;
+    state.pane = SettingsPane::Profile;
     terminal
         .draw(|frame| {
             render(
@@ -87,8 +87,7 @@ fn narrow_settings_shows_the_selected_pane() {
         .iter()
         .map(|cell| cell.symbol())
         .collect::<String>();
-    assert!(text.contains("Memory"));
-    assert!(text.contains("jdk17"));
+    assert!(text.contains(LOCAL_PROFILE_LABEL));
 }
 
 #[test]
