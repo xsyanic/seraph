@@ -1128,6 +1128,12 @@ impl App {
                     KeyCode::Char('E') => {
                         self.open_instance_settings(self.focused);
                     }
+                    KeyCode::Char('s')
+                        if self.focused == FocusedArea::Instances
+                            && self.instances_state.selected_instance().is_some() =>
+                    {
+                        self.open_instance_settings(FocusedArea::Instances);
+                    }
                     KeyCode::Char('G') => {
                         self.pre_overlay_focused = self.focused;
                         self.global_settings = Some(

@@ -477,6 +477,7 @@ pub fn render(
     } else if focused == FocusedArea::Instances {
         Some(&[
             ("l", " launch"),
+            ("s", " settings"),
             ("⏎", " content"),
             ("v", " versions"),
             ("Shift+⏎", " open dir"),
