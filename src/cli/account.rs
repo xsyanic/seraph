@@ -104,12 +104,14 @@ fn add_offline_account(store: &mut AccountStore, username: &str) -> CliResult {
     if username.is_empty() {
         return Err(io::Error::other("offline username cannot be empty").into());
     }
+    /*
     if !store.has_microsoft_account() {
         return Err(io::Error::other(
             "add a Microsoft account that owns Minecraft before adding offline accounts",
         )
         .into());
     }
+    */
 
     store.add(crate::auth::create_offline_account(username))?;
     Ok(())

@@ -23,7 +23,7 @@ pub enum AddMode {
     None,
     ChooseType,
     OfflineNameInput(String),
-    OfflineBlocked,
+    // OfflineBlocked,
     DeviceCodeWaiting {
         info: DeviceCodeInfo,
         pending: auth::MicrosoftAuth,
@@ -100,11 +100,14 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
                 true
             }
             KeyCode::Char('o') | KeyCode::Char('2') => {
+                /*
                 state.add_mode = if state.store.has_microsoft_account() {
                     AddMode::OfflineNameInput(String::new())
                 } else {
                     AddMode::OfflineBlocked
                 };
+                */
+                state.add_mode = AddMode::OfflineNameInput(String::new());
                 true
             }
             KeyCode::Esc => {
@@ -117,7 +120,7 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
             KeyCode::Enter => {
                 let trimmed = name.trim().to_string();
                 if !trimmed.is_empty() {
-                    if state.store.has_microsoft_account() {
+                    if true {
                         let account = auth::create_offline_account(&trimmed);
                         if let Err(error) = state.store.add(account) {
                             crate::feedback::errors::push_message(
@@ -129,9 +132,10 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
                             state.list_state.selected = Some(0);
                         }
                         state.add_mode = AddMode::None;
-                    } else {
+                    } /*else {
                         state.add_mode = AddMode::OfflineBlocked;
                     }
+                    */
                 } else {
                     state.add_mode = AddMode::None;
                 }
@@ -155,6 +159,7 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
             }
             _ => true,
         },
+        /*
         AddMode::OfflineBlocked => match key_event.code {
             KeyCode::Enter | KeyCode::Esc => {
                 state.add_mode = AddMode::None;
@@ -162,6 +167,7 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
             }
             _ => true,
         },
+        */
         AddMode::DeviceCodeWaiting { .. } => match key_event.code {
             KeyCode::Esc => {
                 state.add_mode = AddMode::None;
@@ -264,7 +270,7 @@ pub fn render(frame: &mut Frame, area: Rect, focused: FocusedArea, state: &mut A
     match &state.add_mode {
         AddMode::ChooseType => render_choose_popup(frame),
         AddMode::OfflineNameInput(name) => render_offline_popup(frame, name),
-        AddMode::OfflineBlocked => render_offline_blocked_popup(frame),
+        /*AddMode::OfflineBlocked => render_offline_blocked_popup(frame),*/
         AddMode::DeviceCodeWaiting { info, .. } => render_device_code_popup(frame, info),
         AddMode::None => {}
     }
@@ -443,6 +449,7 @@ fn render_offline_popup(frame: &mut Frame, name: &str) {
     .render(area, frame.buffer_mut());
 }
 
+/*
 fn render_offline_blocked_popup(frame: &mut Frame) {
     use super::popups::{base::PopupFrame, keybind_line};
     let theme = THEME.as_ref();
@@ -472,6 +479,7 @@ fn render_offline_blocked_popup(frame: &mut Frame) {
     }
     .render(area, frame.buffer_mut());
 }
+*/
 
 fn render_device_code_popup(frame: &mut Frame, info: &DeviceCodeInfo) {
     use super::popups::{base::PopupFrame, keybind_line};

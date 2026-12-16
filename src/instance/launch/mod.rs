@@ -810,11 +810,11 @@ pub async fn launch(
 
     // offline accounts can only launch if a microsoft account exists
     // (proves the user owns minecraft).
-    if acc.account_type != AccountType::Microsoft && !account_store.has_microsoft_account() {
+    /*if acc.account_type != AccountType::Microsoft && !account_store.has_microsoft_account() {
         return Err(LaunchError::Auth(
             "Offline accounts require a Microsoft account that owns Minecraft".to_owned(),
         ));
-    }
+    }*/
 
     let (token, new_refresh, new_expires) = match acc.account_type {
         AccountType::Microsoft => match tokio::select! {
