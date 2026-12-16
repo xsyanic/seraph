@@ -168,7 +168,17 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
             _ => true,
         },
         */
-        AddMode::DeviceCodeWaiting { .. } => match key_event.code {
+        AddMode::DeviceCodeWaiting { info, .. } => match key_event.code {
+            KeyCode::Char('b') if !info.verification_uri.is_empty() => {
+                if let Err(error) = open::that_detached(&info.verification_uri) {
+                    tracing::error!("Failed to open Microsoft login URL: {}", error);
+                    crate::feedback::errors::push_message(
+                        tracing::Level::ERROR,
+                        format!("Could not open Microsoft login URL: {error}"),
+                    );
+                }
+                true
+            }
             KeyCode::Esc => {
                 state.add_mode = AddMode::None;
                 true
@@ -503,7 +513,10 @@ fn render_device_code_popup(frame: &mut Frame, info: &DeviceCodeInfo) {
         .centered(),
         border_color,
         bg: Some(bg_color),
-        keybinds: Some(keybind_line(&[("Esc", " cancel")])),
+        keybinds: Some(keybind_line(&[
+            ("b", " open in browser"),
+            ("Esc", " cancel"),
+        ])),
         search_line: None,
         content: Box::new(move |inner, buf| {
             let text = if code.is_empty() {
