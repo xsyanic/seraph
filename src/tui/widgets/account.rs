@@ -23,7 +23,6 @@ pub enum AddMode {
     None,
     ChooseType,
     OfflineNameInput(String),
-    // OfflineBlocked,
     DeviceCodeWaiting {
         info: DeviceCodeInfo,
         pending: auth::MicrosoftAuth,
@@ -100,13 +99,6 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
                 true
             }
             KeyCode::Char('o') | KeyCode::Char('2') => {
-                /*
-                state.add_mode = if state.store.has_microsoft_account() {
-                    AddMode::OfflineNameInput(String::new())
-                } else {
-                    AddMode::OfflineBlocked
-                };
-                */
                 state.add_mode = AddMode::OfflineNameInput(String::new());
                 true
             }
@@ -132,10 +124,7 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
                             state.list_state.selected = Some(0);
                         }
                         state.add_mode = AddMode::None;
-                    } /*else {
-                        state.add_mode = AddMode::OfflineBlocked;
                     }
-                    */
                 } else {
                     state.add_mode = AddMode::None;
                 }
@@ -159,15 +148,6 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
             }
             _ => true,
         },
-        /*
-        AddMode::OfflineBlocked => match key_event.code {
-            KeyCode::Enter | KeyCode::Esc => {
-                state.add_mode = AddMode::None;
-                true
-            }
-            _ => true,
-        },
-        */
         AddMode::DeviceCodeWaiting { info, .. } => match key_event.code {
             KeyCode::Char('b') if !info.verification_uri.is_empty() => {
                 if let Err(error) = open::that_detached(&info.verification_uri) {
@@ -280,7 +260,6 @@ pub fn render(frame: &mut Frame, area: Rect, focused: FocusedArea, state: &mut A
     match &state.add_mode {
         AddMode::ChooseType => render_choose_popup(frame),
         AddMode::OfflineNameInput(name) => render_offline_popup(frame, name),
-        /*AddMode::OfflineBlocked => render_offline_blocked_popup(frame),*/
         AddMode::DeviceCodeWaiting { info, .. } => render_device_code_popup(frame, info),
         AddMode::None => {}
     }
@@ -458,38 +437,6 @@ fn render_offline_popup(frame: &mut Frame, name: &str) {
     }
     .render(area, frame.buffer_mut());
 }
-
-/*
-fn render_offline_blocked_popup(frame: &mut Frame) {
-    use super::popups::{base::PopupFrame, keybind_line};
-    let theme = THEME.as_ref();
-    let area = popup_area(frame, 58, 5);
-
-    let border_color = theme.text_dim();
-    let bg_color = theme.surface();
-    let text_color = theme.text();
-
-    PopupFrame {
-        title: Line::from(Span::styled(
-            " Offline Account ",
-            Style::default()
-                .fg(border_color)
-                .add_modifier(Modifier::BOLD),
-        ))
-        .centered(),
-        border_color,
-        bg: Some(bg_color),
-        keybinds: Some(keybind_line(&[("Enter", " close")])),
-        search_line: None,
-        content: Box::new(move |inner, buf| {
-            Paragraph::new("Add a Microsoft account that owns Minecraft first.")
-                .style(Style::default().fg(text_color))
-                .render(inner, buf);
-        }),
-    }
-    .render(area, frame.buffer_mut());
-}
-*/
 
 fn render_device_code_popup(frame: &mut Frame, info: &DeviceCodeInfo) {
     use super::popups::{base::PopupFrame, keybind_line};

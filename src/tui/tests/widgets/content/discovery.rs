@@ -933,6 +933,10 @@ async fn live_provider_merging_matches_source_verified_pairs() {
     let corpus = discovery_corpus();
     let client = crate::net::HttpClient::new();
     let registry = ProviderRegistry::configured(client);
+    if registry.get("curseforge").is_none() {
+        println!("Live discovery: CurseForge provider unavailable; skipping");
+        return;
+    }
     let filters = DiscoverySearchFilters::default();
     let mut instance = instance("live-corpus", "1.21.1");
     instance.loader = ModLoader::Vanilla;
