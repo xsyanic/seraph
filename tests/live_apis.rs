@@ -269,7 +269,10 @@ async fn modrinth_discovery_returns_unique_compatible_mods() {
 #[tokio::test]
 #[ignore = "hits live CurseForge API"]
 async fn curseforge_discovery_returns_compatible_mods() {
-    let api_key = net::curseforge::api_key().expect("build has no CurseForge API key");
+    let Some(api_key) = net::curseforge::api_key() else {
+        eprintln!("Skipping CurseForge live API test: no API key is configured");
+        return;
+    };
     let result = net::curseforge::search_discovery(
         &HttpClient::new(),
         api_key,
