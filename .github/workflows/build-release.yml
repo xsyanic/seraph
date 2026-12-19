@@ -63,6 +63,7 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       CURSEFORGE_API_KEY: ${{ secrets.CURSEFORGE_API_KEY }}
       BUILD_MANIFEST_NAME: target/distrib/${{ join(matrix.targets, '-') }}-dist-manifest.json
+      APP_VERSION: "${{ fromJson(needs.plan.outputs.val).releases[0].app_version }}"
     steps:
       - name: enable windows longpaths
         run: |
@@ -109,8 +110,67 @@ jobs:
         # inconsistent syntax between shell and powershell.
         shell: bash
         run: |
+          upload_paths="$(dist print-upload-files-from-manifest --manifest dist-manifest.json)"
+          renamed_paths=""
+          while IFS= read -r path; do
+            [[ -z "$path" ]] && continue
+
+            directory="${path%/*}"
+            base="${path##*/}"
+            if [[ "$base" == seraph-* && "$base" != seraph-${APP_VERSION}-* ]]; then
+              suffix="${base#seraph-}"
+              renamed="${directory}/seraph-${APP_VERSION}-${suffix}"
+              mv -- "$path" "$renamed"
+
+              old_name="$base"
+              renamed_name="${renamed##*/}"
+              if [[ "$old_name" == *.sha256 ]]; then
+                archive_name="${old_name%.sha256}"
+                renamed_archive_name="${renamed_name%.sha256}"
+                checksum_content="$(cat -- "$renamed")"
+                checksum_content="${checksum_content//"$archive_name"/"$renamed_archive_name"}"
+                printf "%s\n" "$checksum_content" > "$renamed"
+              else
+                archive_name="$old_name"
+                renamed_archive_name="$renamed_name"
+              fi
+
+              manifest_tmp="$(mktemp)"
+              jq \
+                --arg old_path "$path" \
+                --arg renamed_path "$renamed" \
+                --arg old_name "$old_name" \
+                --arg renamed_name "$renamed_name" \
+                --arg archive_name "$archive_name" \
+                --arg renamed_archive_name "$renamed_archive_name" '
+                  def replace($old; $new):
+                    if . == $old then $new else . end;
+                  .upload_files |= map(replace($old_path; $renamed_path))
+                  | .releases[].artifacts |= map(
+                      replace($old_name; $renamed_name)
+                      | replace($archive_name; $renamed_archive_name)
+                    )
+                  | (.artifacts | to_entries
+                    | map(
+                        .key |= replace($old_name; $renamed_name)
+                        | .key |= replace($archive_name; $renamed_archive_name)
+                        | .value.name = (.value.name | replace($old_name; $renamed_name) | replace($archive_name; $renamed_archive_name))
+                        | .value.path = (.value.path | replace($old_path; $renamed_path))
+                        | .value.checksum = (.value.checksum | if . == ($archive_name + ".sha256") then ($renamed_archive_name + ".sha256") else . end)
+                      )
+                    | from_entries) as $artifacts
+                  | .artifacts = $artifacts
+                ' dist-manifest.json > "$manifest_tmp"
+              mv -- "$manifest_tmp" dist-manifest.json
+
+              path="$renamed"
+            fi
+
+            renamed_paths="${renamed_paths}${path}"$'\n'
+          done <<< "$upload_paths"
+
           echo "paths<<EOF" >> "$GITHUB_OUTPUT"
-          dist print-upload-files-from-manifest --manifest dist-manifest.json >> "$GITHUB_OUTPUT"
+          printf "%s" "$renamed_paths" >> "$GITHUB_OUTPUT"
           echo "EOF" >> "$GITHUB_OUTPUT"
 
           cp dist-manifest.json "$BUILD_MANIFEST_NAME"
@@ -247,9 +307,9 @@ jobs:
 
           | File | Platform | Checksum |
           | --- | --- | --- |
-          | [seraph-x86_64-pc-windows-msvc.zip](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.zip) | x64 Windows | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.zip.sha256) |
-          | [seraph-aarch64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-aarch64-unknown-linux-gnu.tar.xz) | ARM64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-aarch64-unknown-linux-gnu.tar.xz.sha256) |
-          | [seraph-x86_64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-unknown-linux-gnu.tar.xz) | x64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-unknown-linux-gnu.tar.xz.sha256) |
+          | [seraph-${APP_VERSION}-x86_64-pc-windows-msvc.zip](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-${APP_VERSION}-x86_64-pc-windows-msvc.zip) | x64 Windows | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-${APP_VERSION}-x86_64-pc-windows-msvc.zip.sha256) |
+          | [seraph-${APP_VERSION}-aarch64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-${APP_VERSION}-aarch64-unknown-linux-gnu.tar.xz) | ARM64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-${APP_VERSION}-aarch64-unknown-linux-gnu.tar.xz.sha256) |
+          | [seraph-${APP_VERSION}-x86_64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-${APP_VERSION}-x86_64-unknown-linux-gnu.tar.xz) | x64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-${APP_VERSION}-x86_64-unknown-linux-gnu.tar.xz.sha256) |
 
           ## installation
 
