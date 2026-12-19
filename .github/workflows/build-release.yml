@@ -248,13 +248,12 @@ jobs:
           | File | Platform | Checksum |
           | --- | --- | --- |
           | [seraph-x86_64-pc-windows-msvc.zip](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.zip) | x64 Windows | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.zip.sha256) |
-          | [seraph-x86_64-pc-windows-msvc.msi](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.msi) | x64 Windows | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-pc-windows-msvc.msi.sha256) |
           | [seraph-aarch64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-aarch64-unknown-linux-gnu.tar.xz) | ARM64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-aarch64-unknown-linux-gnu.tar.xz.sha256) |
           | [seraph-x86_64-unknown-linux-gnu.tar.xz](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-unknown-linux-gnu.tar.xz) | x64 Linux | [checksum](https://github.com/xsyanic/seraph/releases/download/${RELEASE_TAG}/seraph-x86_64-unknown-linux-gnu.tar.xz.sha256) |
 
           ## installation
 
-          release archives and installers are attached above.
+          release archives are attached above.
 
           EOF
 
