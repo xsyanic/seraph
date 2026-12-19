@@ -262,11 +262,11 @@ impl WidgetKey for State {
                 self.list_state.selected = Some(0);
                 self.update_scrollbar();
             }
-            KeyCode::Char('a') => {
+            KeyCode::Char('a' | 'A') => {
                 self.show_popup = true;
                 self.update_scrollbar();
             }
-            KeyCode::Char('m') => {
+            KeyCode::Char('m' | 'M') => {
                 self.show_import_popup = true;
             }
             KeyCode::Char('d') => {}

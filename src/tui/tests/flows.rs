@@ -557,6 +557,29 @@ fn confirmed_instance_delete_removes_state_and_disk() {
 }
 
 #[test]
+fn instance_creation_shortcuts_work_after_deleting_the_last_instance() {
+    let mut ui = UiHarness::new();
+    ui.add_instance("Last Instance");
+
+    ui.key(KeyCode::Char('d'));
+    ui.key(KeyCode::Char('y'));
+    assert!(ui.app.instances_state.instances.is_empty());
+
+    ui.key(KeyCode::Char('A'));
+    assert_eq!(ui.app.focused, FocusedArea::Popup);
+    ui.key(KeyCode::Esc);
+
+    ui.key(KeyCode::Char('M'));
+    assert_eq!(ui.app.focused, FocusedArea::ImportPopup);
+    ui.key(KeyCode::Esc);
+    ui.key(KeyCode::Esc);
+
+    ui.app.focused = FocusedArea::Content;
+    ui.key(KeyCode::Char('A'));
+    assert_eq!(ui.app.focused, FocusedArea::Account);
+}
+
+#[test]
 fn confirmed_screenshot_delete_removes_state_and_file() {
     let mut ui = UiHarness::new();
     ui.add_instance("Screenshots");

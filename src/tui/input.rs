@@ -1123,7 +1123,9 @@ impl App {
                     }
                     KeyCode::Char('I') => self.focused = FocusedArea::Instances,
                     KeyCode::Char('C') => self.focused = FocusedArea::Content,
-                    KeyCode::Char('A') => self.focused = FocusedArea::Account,
+                    KeyCode::Char('A') if self.focused != FocusedArea::Instances => {
+                        self.focused = FocusedArea::Account;
+                    }
                     KeyCode::Char('S') => self.focused = FocusedArea::Settings,
                     KeyCode::Char('E') => {
                         self.open_instance_settings(self.focused);
