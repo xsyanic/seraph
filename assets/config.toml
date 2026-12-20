@@ -48,3 +48,11 @@ unmatched_retry_hours = 24
 # avoid hashing enormous external packs during automatic provider matching;
 # set to 0 to remove the limit
 max_fingerprint_size_mib = 512
+
+[windows]
+# Windows-only native launch optimizations (ignored on other platforms)
+# cpu_priority matches Windows Task Manager: low, below_normal, normal, above_normal, high, realtime
+# setting high or realtime can sometimes crash the game
+cpu_priority = "normal"
+# gpu_mode (Windows 10+): system, power_saving, or high_performance
+gpu_mode = "system"

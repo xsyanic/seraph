@@ -15,8 +15,8 @@ use crate::{
     config::{
         Config,
         settings::{
-            ContentProvider, DEFAULT_RESOLUTION, ImageProtocol, ShortcutHintScope,
-            format_tag_values, parse_tag_values,
+            ContentProvider, CpuPriority, DEFAULT_RESOLUTION, GpuMode, ImageProtocol,
+            ShortcutHintScope, format_tag_values, parse_tag_values,
         },
         theme::{BORDER_STYLE, BorderStyle, THEME, ThemeConfig},
     },
@@ -33,7 +33,13 @@ use crate::{
     tui::widgets::status_badge,
 };
 
-const FIELD_ORDER: [usize; 25] = [
+#[cfg(windows)]
+const FIELD_ORDER: &[usize] = &[
+    0, 1, 2, 24, 3, 4, 5, 6, 7, 8, 9, 25, 26, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+    23,
+];
+#[cfg(not(windows))]
+const FIELD_ORDER: &[usize] = &[
     0, 1, 2, 24, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
 ];
 const MODRINTH_COLOR: Color = Color::Rgb(0x1B, 0xD9, 0x6A);
@@ -45,6 +51,8 @@ enum ChoicePicker {
     ImageProtocol,
     Resolution,
     ShortcutHints,
+    CpuPriority,
+    GpuMode,
 }
 
 pub struct State {
@@ -64,6 +72,7 @@ pub struct State {
     choice_index: usize,
     display_resolutions: Vec<DisplayResolution>,
     detected_image_protocol: &'static str,
+    windows_10_or_later: bool,
 }
 
 pub enum Action {
@@ -129,6 +138,7 @@ impl State {
                 ratatui_image::picker::ProtocolType::Kitty => "Kitty",
                 ratatui_image::picker::ProtocolType::Iterm2 => "iTerm2",
             },
+            windows_10_or_later: crate::instance::launch::windows::is_windows_10_or_later(),
         }
     }
 
@@ -163,6 +173,8 @@ impl State {
             21 => self.config.ui.error_fly_out_ms.to_string(),
             22 => self.config.ui.max_error_events.to_string(),
             24 => shortcut_hint_mode(&self.config.ui).to_owned(),
+            25 => self.config.windows.cpu_priority.to_string(),
+            26 => self.config.windows.gpu_mode.to_string(),
             _ => String::new(),
         }
     }
@@ -185,6 +197,7 @@ impl State {
             }
             16 if self.config.content.max_fingerprint_size_mib == 0 => "unlimited".to_owned(),
             23 => "provider and Java metadata".to_owned(),
+            26 if !self.windows_10_or_later => "Windows 10+ required".to_owned(),
             _ => self.value(field),
         }
     }
@@ -437,6 +450,60 @@ impl State {
         .collect()
     }
 
+    fn cpu_priority_options(&self) -> Vec<SettingsPickerOption> {
+        [
+            (CpuPriority::Low, "Lowest priority (may cause stuttering)"),
+            (
+                CpuPriority::BelowNormal,
+                "Lower priority than standard apps",
+            ),
+            (CpuPriority::Normal, "Default Windows process priority"),
+            (
+                CpuPriority::AboveNormal,
+                "Slightly higher priority than standard apps",
+            ),
+            (CpuPriority::High, "Can sometimes CRASH the game"),
+            (
+                CpuPriority::Realtime,
+                "Not reccomended; can sometimes CRASH the game",
+            ),
+        ]
+        .into_iter()
+        .map(|(priority, detail)| SettingsPickerOption {
+            key: priority.key().to_owned(),
+            title: priority.label().to_owned(),
+            detail: Some(detail.to_owned()),
+            leading: None,
+            badge: None,
+            active: self.config.windows.cpu_priority == priority,
+        })
+        .collect()
+    }
+
+    fn gpu_mode_options(&self) -> Vec<SettingsPickerOption> {
+        [
+            (GpuMode::System, "Use Windows default GPU selection"),
+            (
+                GpuMode::PowerSaving,
+                "Prefer integrated GPU for lower power use",
+            ),
+            (
+                GpuMode::HighPerformance,
+                "Prefer dedicated GPU for best performance",
+            ),
+        ]
+        .into_iter()
+        .map(|(mode, detail)| SettingsPickerOption {
+            key: mode.key().to_owned(),
+            title: mode.label().to_owned(),
+            detail: Some(detail.to_owned()),
+            leading: None,
+            badge: None,
+            active: self.config.windows.gpu_mode == mode,
+        })
+        .collect()
+    }
+
     fn open_choice_picker(&mut self, picker: ChoicePicker) {
         match picker {
             ChoicePicker::ImageProtocol => {
@@ -456,6 +523,18 @@ impl State {
                 self.settings_picker.reset();
                 self.settings_picker
                     .sync(self.shortcut_hint_options(), None);
+            }
+            ChoicePicker::CpuPriority => {
+                let preferred = self.config.windows.cpu_priority.key();
+                self.settings_picker.reset();
+                self.settings_picker
+                    .sync(self.cpu_priority_options(), Some(preferred));
+            }
+            ChoicePicker::GpuMode => {
+                let preferred = self.config.windows.gpu_mode.key();
+                self.settings_picker.reset();
+                self.settings_picker
+                    .sync(self.gpu_mode_options(), Some(preferred));
             }
         }
         self.choice_picker = Some(picker);
@@ -523,6 +602,19 @@ impl State {
                         self.config.ui.image_protocol = protocol;
                         self.save_pending = true;
                     }
+                } else if picker == ChoicePicker::CpuPriority {
+                    if let Some(priority) = CpuPriority::from_key(&value)
+                        && self.config.windows.cpu_priority != priority
+                    {
+                        self.config.windows.cpu_priority = priority;
+                        self.save_pending = true;
+                    }
+                } else if picker == ChoicePicker::GpuMode
+                    && let Some(mode) = GpuMode::from_key(&value)
+                    && self.config.windows.gpu_mode != mode
+                {
+                    self.config.windows.gpu_mode = mode;
+                    self.save_pending = true;
                 }
                 self.choice_picker = None;
             }
@@ -562,6 +654,39 @@ impl State {
 
     fn cycle_window_mode(&mut self) {
         self.config.defaults.window_mode = toggle_window_mode(self.config.defaults.window_mode);
+        self.save_pending = true;
+        self.error = None;
+    }
+
+    fn cycle_cpu_priority(&mut self, forward: bool) {
+        let index = CpuPriority::ALL
+            .iter()
+            .position(|priority| *priority == self.config.windows.cpu_priority)
+            .unwrap_or(2);
+        let next = if forward {
+            (index + 1) % CpuPriority::ALL.len()
+        } else {
+            index.checked_sub(1).unwrap_or(CpuPriority::ALL.len() - 1)
+        };
+        self.config.windows.cpu_priority = CpuPriority::ALL[next];
+        self.save_pending = true;
+        self.error = None;
+    }
+
+    fn cycle_gpu_mode(&mut self, forward: bool) {
+        if !self.windows_10_or_later {
+            return;
+        }
+        let index = GpuMode::ALL
+            .iter()
+            .position(|mode| *mode == self.config.windows.gpu_mode)
+            .unwrap_or(0);
+        let next = if forward {
+            (index + 1) % GpuMode::ALL.len()
+        } else {
+            index.checked_sub(1).unwrap_or(GpuMode::ALL.len() - 1)
+        };
+        self.config.windows.gpu_mode = GpuMode::ALL[next];
         self.save_pending = true;
         self.error = None;
     }
@@ -789,6 +914,18 @@ impl State {
             KeyCode::Char('l') | KeyCode::Right if self.selected == 24 => {
                 self.cycle_shortcut_hints(true);
             }
+            KeyCode::Char('h') | KeyCode::Left if self.selected == 25 => {
+                self.cycle_cpu_priority(false);
+            }
+            KeyCode::Char('l') | KeyCode::Right if self.selected == 25 => {
+                self.cycle_cpu_priority(true);
+            }
+            KeyCode::Char('h') | KeyCode::Left if self.selected == 26 => {
+                self.cycle_gpu_mode(false);
+            }
+            KeyCode::Char('l') | KeyCode::Right if self.selected == 26 => {
+                self.cycle_gpu_mode(true);
+            }
             KeyCode::Enter => match self.selected {
                 0 => self.theme_picker = true,
                 1 => self.cycle_border(true),
@@ -802,6 +939,9 @@ impl State {
                 10 => self.cycle_provider(),
                 11..=14 => self.toggle_selected(),
                 24 => self.open_choice_picker(ChoicePicker::ShortcutHints),
+                25 => self.open_choice_picker(ChoicePicker::CpuPriority),
+                26 if self.windows_10_or_later => self.open_choice_picker(ChoicePicker::GpuMode),
+                26 => {}
                 23 => return Action::ClearCache,
                 field => self.editing = Some(settings_text_area(vec![self.value(field)])),
             },
@@ -863,7 +1003,8 @@ fn available_themes() -> Vec<String> {
 
 pub fn popup_rect(area: Rect, state: &State) -> Rect {
     let form_width = (area.width * 86 / 100).saturating_sub(2);
-    let form_height = 40
+    let base_height = if cfg!(windows) { 44 } else { 40 };
+    let form_height = base_height
         + tagged_row_count(&state.config.defaults.jvm_args, form_width).saturating_sub(1) as u16
         + tagged_row_count(
             &environment_labels(&state.config.defaults.environment),
@@ -874,6 +1015,10 @@ pub fn popup_rect(area: Rect, state: &State) -> Rect {
         (area.height * 2 / 3).max(10)
     } else if state.choice_picker == Some(ChoicePicker::Resolution) {
         10
+    } else if state.choice_picker == Some(ChoicePicker::CpuPriority) {
+        8
+    } else if state.choice_picker == Some(ChoicePicker::GpuMode) {
+        6
     } else if state.choice_picker.is_some() {
         (area.height / 2).max(10)
     } else {
@@ -881,6 +1026,8 @@ pub fn popup_rect(area: Rect, state: &State) -> Rect {
     };
     let width = match state.choice_picker {
         Some(ChoicePicker::Resolution) => 64,
+        Some(ChoicePicker::CpuPriority) => 70,
+        Some(ChoicePicker::GpuMode) => 66,
         Some(ChoicePicker::ImageProtocol | ChoicePicker::ShortcutHints) => 60,
         None if state.java_picker_open => 72,
         None if state.theme_picker => 52,
@@ -956,6 +1103,15 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut State) {
             ("E", " raw"),
             ("Esc", " back"),
         ])
+    } else if state.selected == 25 || (state.selected == 26 && state.windows_10_or_later) {
+        super::keybind_line(&[
+            ("h/l", " adjust"),
+            ("Enter", " choose"),
+            ("E", " raw"),
+            ("Esc", " back"),
+        ])
+    } else if state.selected == 26 {
+        super::keybind_line(&[("E", " raw"), ("Esc", " back")])
     } else {
         super::keybind_line(&[
             ("j/k", ""),
@@ -973,6 +1129,8 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut State) {
             ChoicePicker::ImageProtocol => " Image Rendering ",
             ChoicePicker::Resolution => " Default Resolution ",
             ChoicePicker::ShortcutHints => " Shortcut Guides ",
+            ChoicePicker::CpuPriority => " CPU Priority ",
+            ChoicePicker::GpuMode => " GPU Mode ",
         }
     } else {
         " Launcher Settings "
@@ -1050,6 +1208,17 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
         width: 1,
         ..area
     };
+    #[cfg(windows)]
+    let sections: [(&str, &[usize]); 7] = [
+        ("Appearance", &[0, 1, 2, 24]),
+        ("Launch Defaults", &[3, 4, 5, 6, 7, 8, 9]),
+        ("Native Optimizations (Windows)", &[25, 26]),
+        ("Content", &[10, 11, 12, 13, 14, 15, 16]),
+        ("Storage", &[17, 18]),
+        ("Notifications", &[19, 20, 21, 22]),
+        ("Maintenance", &[23]),
+    ];
+    #[cfg(not(windows))]
     let sections: [(&str, &[usize]); 6] = [
         ("Appearance", &[0, 1, 2, 24]),
         ("Launch Defaults", &[3, 4, 5, 6, 7, 8, 9]),
@@ -1086,6 +1255,7 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
                     list_area.width,
                 ),
                 23 => vec![maintenance_line(state)],
+                25 => cpu_priority_lines(state, label, list_area.width),
                 _ => vec![global_field_line(state, *index, label)],
             };
             rows.push((Some(*index), lines));
@@ -1215,6 +1385,39 @@ fn maintenance_line(state: &State) -> Line<'static> {
     ])
 }
 
+fn cpu_priority_lines(state: &State, label: &str, width: u16) -> Vec<Line<'static>> {
+    let theme = THEME.as_ref();
+    let bg = if state.selected == 25 {
+        theme.stripe()
+    } else {
+        theme.surface()
+    };
+    let indent = if width >= 76 {
+        " ".repeat(20)
+    } else {
+        "  ".to_owned()
+    };
+    vec![
+        global_field_line(state, 25, label),
+        Line::from(vec![
+            Span::raw(indent.clone()),
+            Span::styled(
+                "Same as Task Manager CPU priority for the Java process.",
+                Style::default().fg(theme.text_dim()),
+            ),
+        ])
+        .style(Style::default().bg(bg)),
+        Line::from(vec![
+            Span::raw(indent),
+            Span::styled(
+                "Warning: High or Realtime can sometimes crash the game.",
+                Style::default().fg(theme.warning()),
+            ),
+        ])
+        .style(Style::default().bg(bg)),
+    ]
+}
+
 fn section_line(title: &str) -> Line<'static> {
     Line::from(Span::styled(
         format!("  {title}"),
@@ -1251,6 +1454,8 @@ fn field_label(index: usize) -> &'static str {
         22 => "Max notifications",
         23 => "",
         24 => "Shortcut guides",
+        25 => "CPU Priority",
+        26 => "GPU Mode",
         _ => "",
     }
 }
@@ -1283,16 +1488,20 @@ fn global_field_line(state: &State, index: usize, label: &str) -> Line<'static> 
                 state.display_value(index)
             },
             Style::default()
-                .fg(if selected {
+                .fg(if index == 26 && !state.windows_10_or_later {
+                    theme.text_dim()
+                } else if selected {
                     theme.accent()
                 } else {
                     theme.text()
                 })
-                .add_modifier(if selected {
-                    Modifier::BOLD
-                } else {
-                    Modifier::empty()
-                }),
+                .add_modifier(
+                    if selected && !(index == 26 && !state.windows_10_or_later) {
+                        Modifier::BOLD
+                    } else {
+                        Modifier::empty()
+                    },
+                ),
         ),
     ];
     if index == 5 && state.config.paths.java_path.is_none() && !editing {
@@ -1786,7 +1995,7 @@ mod tests {
     #[test]
     fn short_launcher_settings_window_scrolls_to_selected_field() {
         let mut state = State::new();
-        for _ in 0..24 {
+        for _ in 0..FIELD_ORDER.len() - 1 {
             state.handle_key(&KeyEvent::from(KeyCode::Down));
         }
         assert_eq!(state.selected, 23);
@@ -1804,5 +2013,80 @@ mod tests {
         assert!(screen.contains("Clear caches"));
         assert!(screen.contains('║'));
         assert!(!screen.contains("Appearance"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn native_optimizations_section_renders_and_updates() {
+        let mut state = State::new();
+        state.windows_10_or_later = true;
+        state.config.windows.cpu_priority = CpuPriority::Normal;
+        state.config.windows.gpu_mode = GpuMode::System;
+
+        state.selected = 25;
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Char('l'))),
+            Action::Save(..)
+        ));
+        assert_eq!(state.config.windows.cpu_priority, CpuPriority::AboveNormal);
+
+        state.handle_key(&KeyEvent::from(KeyCode::Enter));
+        assert_eq!(state.choice_picker, Some(ChoicePicker::CpuPriority));
+        state.handle_key(&KeyEvent::from(KeyCode::Down));
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Enter)),
+            Action::Save(..)
+        ));
+        assert_eq!(state.config.windows.cpu_priority, CpuPriority::High);
+
+        state.selected = 26;
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Char('l'))),
+            Action::Save(..)
+        ));
+        assert_eq!(state.config.windows.gpu_mode, GpuMode::PowerSaving);
+
+        state.handle_key(&KeyEvent::from(KeyCode::Enter));
+        assert_eq!(state.choice_picker, Some(ChoicePicker::GpuMode));
+        state.handle_key(&KeyEvent::from(KeyCode::Down));
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Enter)),
+            Action::Save(..)
+        ));
+        assert_eq!(state.config.windows.gpu_mode, GpuMode::HighPerformance);
+
+        let backend = ratatui::backend::TestBackend::new(120, 45);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = popup_rect(frame.area(), &state);
+                render(frame, area, &mut state);
+            })
+            .unwrap();
+        let screen = terminal.backend().to_string();
+        assert!(screen.contains("Native Optimizations (Windows)"));
+        assert!(screen.contains("CPU Priority"));
+        assert!(screen.contains("GPU Mode"));
+        assert!(screen.contains("Task Manager"));
+        assert!(screen.contains("High or Realtime can sometimes crash the game"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn gpu_mode_is_disabled_before_windows_10() {
+        let mut state = State::new();
+        state.windows_10_or_later = false;
+        state.selected = 26;
+        assert_eq!(state.display_value(26), "Windows 10+ required");
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Char('l'))),
+            Action::None
+        ));
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Enter)),
+            Action::None
+        ));
+        assert_eq!(state.choice_picker, None);
+        assert_eq!(state.config.windows.gpu_mode, GpuMode::System);
     }
 }

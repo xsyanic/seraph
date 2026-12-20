@@ -458,6 +458,121 @@ impl Ui {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CpuPriority {
+    Low,
+    BelowNormal,
+    #[default]
+    Normal,
+    AboveNormal,
+    High,
+    Realtime,
+}
+
+impl CpuPriority {
+    pub const ALL: [Self; 6] = [
+        Self::Low,
+        Self::BelowNormal,
+        Self::Normal,
+        Self::AboveNormal,
+        Self::High,
+        Self::Realtime,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::BelowNormal => "Below normal",
+            Self::Normal => "Normal",
+            Self::AboveNormal => "Above normal",
+            Self::High => "High",
+            Self::Realtime => "Realtime",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::BelowNormal => "below_normal",
+            Self::Normal => "normal",
+            Self::AboveNormal => "above_normal",
+            Self::High => "high",
+            Self::Realtime => "realtime",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "low" => Some(Self::Low),
+            "below_normal" => Some(Self::BelowNormal),
+            "normal" => Some(Self::Normal),
+            "above_normal" => Some(Self::AboveNormal),
+            "high" => Some(Self::High),
+            "realtime" => Some(Self::Realtime),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for CpuPriority {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.label())
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GpuMode {
+    #[default]
+    System,
+    PowerSaving,
+    HighPerformance,
+}
+
+impl GpuMode {
+    pub const ALL: [Self; 3] = [Self::System, Self::PowerSaving, Self::HighPerformance];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::System => "Let Windows decide",
+            Self::PowerSaving => "Power saving",
+            Self::HighPerformance => "High performance",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::PowerSaving => "power_saving",
+            Self::HighPerformance => "high_performance",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "system" => Some(Self::System),
+            "power_saving" => Some(Self::PowerSaving),
+            "high_performance" => Some(Self::HighPerformance),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for GpuMode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.label())
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WindowsOptimizations {
+    #[serde(default)]
+    pub cpu_priority: CpuPriority,
+    #[serde(default)]
+    pub gpu_mode: GpuMode,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Config {
     #[serde(default)]
@@ -470,6 +585,8 @@ pub struct Config {
     pub ui: Ui,
     #[serde(default)]
     pub content: Content,
+    #[serde(default)]
+    pub windows: WindowsOptimizations,
 }
 
 impl Config {

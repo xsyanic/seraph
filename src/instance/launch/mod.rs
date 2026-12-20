@@ -4,6 +4,7 @@
 mod output;
 pub(crate) mod parser;
 mod patches;
+pub(crate) mod windows;
 
 use std::path::{Path, PathBuf};
 
@@ -897,6 +898,9 @@ pub async fn launch(
     );
     tracing::info!("[{}] Main class: {}", name, invocation.main_class);
 
+    let windows_opts = crate::config::SETTINGS.read().windows;
+    windows::apply_gpu_preference(&invocation.java, windows_opts.gpu_mode);
+
     let mut cmd = tokio::process::Command::new(&invocation.java);
     cmd.args(&invocation.jvm_args);
     cmd.arg("-cp").arg(&invocation.classpath_string);
@@ -919,6 +923,7 @@ pub async fn launch(
             return Err(LaunchError::Io(e));
         }
     };
+    windows::apply_cpu_priority(&child, windows_opts.cpu_priority);
     tracing::debug!("[{}] Spawned Minecraft process", name);
 
     if let Err(error) = instance_lock.allow_content_changes() {

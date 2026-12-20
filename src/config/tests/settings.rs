@@ -158,3 +158,23 @@ fn shortcut_hints_support_global_main_and_selective_hiding() {
             .all(|scope| !ui.show_shortcut_hints(*scope))
     );
 }
+
+#[test]
+fn windows_optimizations_default_and_round_trip() {
+    let defaults: Config = toml::from_str("").unwrap();
+    assert_eq!(defaults.windows.cpu_priority, CpuPriority::Normal);
+    assert_eq!(defaults.windows.gpu_mode, GpuMode::System);
+
+    let custom = r#"
+[windows]
+cpu_priority = "above_normal"
+gpu_mode = "high_performance"
+"#;
+    let parsed: Config = toml::from_str(custom).unwrap();
+    assert_eq!(parsed.windows.cpu_priority, CpuPriority::AboveNormal);
+    assert_eq!(parsed.windows.gpu_mode, GpuMode::HighPerformance);
+
+    let serialized = toml::to_string(&parsed).unwrap();
+    let reparsed: Config = toml::from_str(&serialized).unwrap();
+    assert_eq!(reparsed.windows, parsed.windows);
+}
