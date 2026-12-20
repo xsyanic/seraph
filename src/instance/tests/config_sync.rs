@@ -311,11 +311,11 @@ fn switch_to_profile_backs_up_local_config_and_restores_none() {
     let selected = switch_profile("inst", None, Some("main"), &meta, &instance).unwrap();
     assert_eq!(selected.as_deref(), Some("main"));
     assert_eq!(
-        std::fs::read_to_string(instance.join("rmcl/content/config/options.txt")).unwrap(),
+        std::fs::read_to_string(instance.join(".seraph/content/config/options.txt")).unwrap(),
         "local-options"
     );
     assert_eq!(
-        std::fs::read_to_string(instance.join("rmcl/content/config/config/local.txt")).unwrap(),
+        std::fs::read_to_string(instance.join(".seraph/content/config/config/local.txt")).unwrap(),
         "local"
     );
 
@@ -350,15 +350,15 @@ fn switch_from_deleted_profile_restores_local_without_recreating_profile() {
     let instance = tmp.path().join("instance");
     let minecraft = instance.join(crate::storage::MINECRAFT_DIR_NAME);
     std::fs::create_dir_all(minecraft.join("config")).unwrap();
-    std::fs::create_dir_all(instance.join("rmcl/content/config/config")).unwrap();
+    std::fs::create_dir_all(instance.join(".seraph/content/config/config")).unwrap();
     std::fs::write(minecraft.join("options.txt"), "deleted-profile-options").unwrap();
     std::fs::write(
-        instance.join("rmcl/content/config/options.txt"),
+        instance.join(".seraph/content/config/options.txt"),
         "local-options",
     )
     .unwrap();
     std::fs::write(
-        instance.join("rmcl/content/config/config/local.txt"),
+        instance.join(".seraph/content/config/config/local.txt"),
         "local",
     )
     .unwrap();
@@ -483,7 +483,7 @@ fn second_instance_uses_profile_options_saved_by_first_instance() {
         "changed-in-main"
     );
     assert_eq!(
-        std::fs::read_to_string(second_instance.join("rmcl/content/config/options.txt")).unwrap(),
+        std::fs::read_to_string(second_instance.join(".seraph/content/config/options.txt")).unwrap(),
         "second-local"
     );
 }

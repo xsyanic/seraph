@@ -9,7 +9,7 @@ pub(crate) use filesystem::{copy_symlink, copy_symlink_target};
 pub use filesystem::{write_atomic, write_atomic_private};
 
 pub const MINECRAFT_DIR_NAME: &str = "minecraft";
-pub const INSTANCE_STATE_DIR_NAME: &str = "rmcl";
+pub const INSTANCE_STATE_DIR_NAME: &str = ".seraph";
 pub const LAYOUT_VERSION: u32 = 2;
 
 #[derive(Debug, Clone)]

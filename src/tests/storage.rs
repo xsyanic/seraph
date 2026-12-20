@@ -12,11 +12,11 @@ fn instance_paths_use_visible_directories() {
     );
     assert_eq!(
         paths.content_manifest(),
-        PathBuf::from("/instances/example/rmcl/content/manifest.json")
+        PathBuf::from("/instances/example/.seraph/content/manifest.json")
     );
     assert_eq!(
         paths.local_config(),
-        PathBuf::from("/instances/example/rmcl/content/config")
+        PathBuf::from("/instances/example/.seraph/content/config")
     );
 }
 

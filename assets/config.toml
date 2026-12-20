@@ -7,7 +7,7 @@ check_content_updates = true
 # instances_dir and meta_dir use platform defaults when omitted
 # java_path is omitted to select Java automatically
 # instances_dir = "/path/to/minecraft/instances"
-# meta_dir = "/path/to/rmcl/meta"
+# meta_dir = "/path/to/.seraph/meta"
 # java_path = "/usr/bin/java"
 
 [defaults]

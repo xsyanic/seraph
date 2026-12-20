@@ -16,7 +16,7 @@ pub use settings::Config;
 pub fn get_config_path() -> PathBuf {
     dirs::config_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("rmcl")
+        .join(".seraph")
 }
 
 fn ensure_config_exists() -> PathBuf {

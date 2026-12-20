@@ -209,7 +209,7 @@ fn migration_backs_up_and_renames_instance_directories() {
         b"world"
     );
     assert_eq!(
-        fs::read(instance.join("rmcl/content/config/options.txt")).unwrap(),
+        fs::read(instance.join(".seraph/content/config/options.txt")).unwrap(),
         b"options"
     );
     assert!(backup.join("instances/Example/.minecraft").exists());
@@ -484,13 +484,13 @@ fn split_instance_directories_merge_without_losing_worlds_or_local_settings() {
     fs::write(legacy.join("level.dat"), b"old world").unwrap();
     fs::write(current.join("level.dat"), b"current world").unwrap();
     fs::create_dir_all(instance.join(".rmcl/config-sync/local-config")).unwrap();
-    fs::create_dir_all(instance.join("rmcl/content/config")).unwrap();
+    fs::create_dir_all(instance.join(".seraph/content/config")).unwrap();
     fs::write(
         instance.join(".rmcl/config-sync/local-config/options.txt"),
         b"options",
     )
     .unwrap();
-    fs::write(instance.join("rmcl/content/config/options.txt"), b"options").unwrap();
+    fs::write(instance.join(".seraph/content/config/options.txt"), b"options").unwrap();
 
     let backup = run(&instances, &meta, &temp.path().join("config.toml"), |_| {}).unwrap();
 
@@ -505,7 +505,7 @@ fn split_instance_directories_merge_without_losing_worlds_or_local_settings() {
         b"current world"
     );
     assert_eq!(
-        fs::read(instance.join("rmcl/content/config/options.txt")).unwrap(),
+        fs::read(instance.join(".seraph/content/config/options.txt")).unwrap(),
         b"options"
     );
     assert!(
@@ -527,14 +527,14 @@ fn conflicting_user_data_prevents_cache_archiving_or_instance_moves() {
     let meta = temp.path().join("meta");
     let instance = instances.join("Example");
     fs::create_dir_all(instance.join(".rmcl/config-sync/local-config")).unwrap();
-    fs::create_dir_all(instance.join("rmcl/content/config")).unwrap();
+    fs::create_dir_all(instance.join(".seraph/content/config")).unwrap();
     fs::write(
         instance.join(".rmcl/config-sync/local-config/options.txt"),
         b"old settings",
     )
     .unwrap();
     fs::write(
-        instance.join("rmcl/content/config/options.txt"),
+        instance.join(".seraph/content/config/options.txt"),
         b"current settings",
     )
     .unwrap();
@@ -553,7 +553,7 @@ fn conflicting_user_data_prevents_cache_archiving_or_instance_moves() {
         b"old settings"
     );
     assert_eq!(
-        fs::read(instance.join("rmcl/content/config/options.txt")).unwrap(),
+        fs::read(instance.join(".seraph/content/config/options.txt")).unwrap(),
         b"current settings"
     );
     assert_eq!(
@@ -658,8 +658,8 @@ fn visible_instances_with_leftover_local_configs_are_migrated_even_after_a_compl
         let meta = temp.path().join("meta");
         let config = temp.path().join("config.toml");
         let instance = instances.join("Example");
-        let source = instance.join("rmcl/config-sync/local-config");
-        let destination = instance.join("rmcl/content/config");
+        let source = instance.join(".seraph/config-sync/local-config");
+        let destination = instance.join(".seraph/content/config");
         fs::create_dir_all(&source).unwrap();
         fs::create_dir_all(&destination).unwrap();
         fs::write(source.join("options.txt"), b"options").unwrap();

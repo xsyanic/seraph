@@ -1078,9 +1078,10 @@ pub fn popup_rect(area: Rect, state: &State) -> Rect {
         10
     } else if state.choice_picker == Some(ChoicePicker::CpuPriority) {
         8
-    } else if state.choice_picker == Some(ChoicePicker::GpuMode) {
-        6
-    } else if state.choice_picker == Some(ChoicePicker::AuthlibInjector) {
+    } else if matches!(
+        state.choice_picker,
+        Some(ChoicePicker::GpuMode | ChoicePicker::AuthlibInjector)
+    ) {
         6
     } else if state.choice_picker.is_some() {
         (area.height / 2).max(10)

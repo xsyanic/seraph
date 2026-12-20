@@ -1,5 +1,5 @@
-# example custom theme -> ~/.config/rmcl/theme/my-theme.toml
-# activate it in ~/.config/rmcl/theme.toml with:  theme = "my-theme"
+# example custom theme -> ~/.config/.seraph/theme/my-theme.toml
+# activate it in ~/.config/.seraph/theme.toml with:  theme = "my-theme"
 #
 # this file is a theme, not the config: keys live at the top level, NOT under
 # [theme] or [custom]. only name, id and accent are required; every other key

@@ -25,7 +25,7 @@ fn content_lock_excludes_independent_handles_until_drop() {
 fn content_lock_with_held_instance_guard_still_excludes_other_manifest_handles() {
     let temp = tempfile::tempdir().unwrap();
     let guard = crate::instance::runtime::lock_instance(temp.path(), "Example").unwrap();
-    let path = temp.path().join("Example/rmcl/content/manifest.json");
+    let path = temp.path().join("Example/.seraph/content/manifest.json");
     let lock = ContentLock::acquire_with_held_instance_lock(&path, &guard).unwrap();
     assert!(matches!(
         ContentLock::acquire_with_held_instance_lock(&path, &guard),
@@ -41,7 +41,7 @@ fn content_lock_with_held_instance_guard_still_excludes_other_manifest_handles()
 #[test]
 fn dropping_guard_releases_the_content_lock_with_a_duplicated_handle() {
     let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("instance/rmcl/content/manifest.json");
+    let path = temp.path().join("instance/.seraph/content/manifest.json");
     let lock = ContentLock::acquire(&path).unwrap();
     let _manifest_handle = lock.file.try_clone().unwrap();
     drop(lock);
@@ -156,7 +156,7 @@ fn curseforge_fingerprint_ignores_whitespace() {
 #[test]
 fn manifest_round_trip_and_lookup_are_exact() {
     let temp = tempfile::tempdir().unwrap();
-    let path = temp.path().join("instance/rmcl/content/manifest.json");
+    let path = temp.path().join("instance/.seraph/content/manifest.json");
     let record = ContentFileRecord {
         relative_path: PathBuf::from("mods/fabric-api.jar"),
         kind: ContentKind::Mod,

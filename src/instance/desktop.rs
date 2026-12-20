@@ -36,7 +36,7 @@ pub fn desktop_path(name: &str) -> Option<PathBuf> {
 }
 
 pub fn icon_path() -> Option<PathBuf> {
-    dirs::data_dir().map(|d| d.join("rmcl").join("icon.svg"))
+    dirs::data_dir().map(|d| d.join(".seraph").join("icon.svg"))
 }
 
 fn ensure_icon() -> Option<PathBuf> {

@@ -214,7 +214,7 @@ pub struct Paths {
 fn default_instances_dir() -> String {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("rmcl")
+        .join(".seraph")
         .join("instances")
         .to_string_lossy()
         .into_owned()
@@ -227,7 +227,7 @@ fn is_default_instances_dir(path: &str) -> bool {
 fn default_meta_dir() -> String {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("rmcl")
+        .join(".seraph")
         .join("meta")
         .to_string_lossy()
         .into_owned()

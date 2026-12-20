@@ -48,7 +48,7 @@ pub(crate) fn push_app_log(line: String) {
 // program, otherwise the file logging thread gets dropped immediately.
 pub fn init() -> WorkerGuard {
     let log_dir = match dirs::cache_dir() {
-        Some(d) => d.join("rmcl"),
+        Some(d) => d.join(".seraph"),
         None => std::path::PathBuf::from("./cache"),
     };
 
