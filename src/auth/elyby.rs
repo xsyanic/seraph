@@ -10,6 +10,7 @@ use super::{Account, AccountType, oauth::normalize_profile_uuid};
 use crate::net::{HttpClient, modrinth::url_encode};
 
 pub const ELY_BY_REGISTER_URL: &str = "https://ely.by";
+pub const ELY_BY_SERVER_URL: &str = "ely.by";
 const ELY_BY_PROFILE_API: &str = "https://authserver.ely.by/api/users/profiles/minecraft";
 
 #[derive(Debug, Clone, Error)]

@@ -322,7 +322,7 @@ fn locate_extracted_home(staging_dir: &Path) -> Option<PathBuf> {
 }
 
 #[cfg(windows)]
-fn fs_rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn fs_rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
     // Windows Defender/indexing can transiently lock newly extracted executables and DLLs,
     // causing directory renames to fail with ERROR_ACCESS_DENIED (5) or ERROR_SHARING_VIOLATION (32).
     const ERROR_ACCESS_DENIED: i32 = 5;
@@ -350,7 +350,7 @@ fn fs_rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(windows))]
-fn fs_rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn fs_rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
     std::fs::rename(from, to)
 }
 

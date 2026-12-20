@@ -178,3 +178,25 @@ gpu_mode = "high_performance"
     let reparsed: Config = toml::from_str(&serialized).unwrap();
     assert_eq!(reparsed.windows, parsed.windows);
 }
+
+#[test]
+fn authlib_injector_defaults_to_ely_by_only_and_round_trips() {
+    let defaults: Config = toml::from_str("").unwrap();
+    assert_eq!(
+        defaults.defaults.authlib_injector,
+        AuthlibInjectorMode::ElyByOnly
+    );
+
+    for (raw, expected) in [
+        ("always", AuthlibInjectorMode::Always),
+        ("ely_by_only", AuthlibInjectorMode::ElyByOnly),
+        ("never", AuthlibInjectorMode::Never),
+    ] {
+        let parsed: Config =
+            toml::from_str(&format!("[defaults]\nauthlib_injector = \"{raw}\"\n")).unwrap();
+        assert_eq!(parsed.defaults.authlib_injector, expected);
+        let serialized = toml::to_string(&parsed).unwrap();
+        let reparsed: Config = toml::from_str(&serialized).unwrap();
+        assert_eq!(reparsed.defaults.authlib_injector, expected);
+    }
+}

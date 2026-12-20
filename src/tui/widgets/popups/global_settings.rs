@@ -15,8 +15,8 @@ use crate::{
     config::{
         Config,
         settings::{
-            ContentProvider, CpuPriority, DEFAULT_RESOLUTION, GpuMode, ImageProtocol,
-            ShortcutHintScope, format_tag_values, parse_tag_values,
+            AuthlibInjectorMode, ContentProvider, CpuPriority, DEFAULT_RESOLUTION, GpuMode,
+            ImageProtocol, ShortcutHintScope, format_tag_values, parse_tag_values,
         },
         theme::{BORDER_STYLE, BorderStyle, THEME, ThemeConfig},
     },
@@ -35,12 +35,12 @@ use crate::{
 
 #[cfg(windows)]
 const FIELD_ORDER: &[usize] = &[
-    0, 1, 2, 24, 3, 4, 5, 6, 7, 8, 9, 25, 26, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
-    23,
+    0, 1, 2, 24, 3, 4, 5, 6, 7, 8, 9, 25, 26, 27, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21,
+    22, 23,
 ];
 #[cfg(not(windows))]
 const FIELD_ORDER: &[usize] = &[
-    0, 1, 2, 24, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+    0, 1, 2, 24, 3, 4, 5, 6, 7, 8, 9, 27, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
 ];
 const MODRINTH_COLOR: Color = Color::Rgb(0x1B, 0xD9, 0x6A);
 const CURSEFORGE_COLOR: Color = Color::Rgb(0xF1, 0x64, 0x36);
@@ -53,6 +53,7 @@ enum ChoicePicker {
     ShortcutHints,
     CpuPriority,
     GpuMode,
+    AuthlibInjector,
 }
 
 pub struct State {
@@ -175,6 +176,7 @@ impl State {
             24 => shortcut_hint_mode(&self.config.ui).to_owned(),
             25 => self.config.windows.cpu_priority.to_string(),
             26 => self.config.windows.gpu_mode.to_string(),
+            27 => self.config.defaults.authlib_injector.to_string(),
             _ => String::new(),
         }
     }
@@ -504,6 +506,33 @@ impl State {
         .collect()
     }
 
+    fn authlib_injector_options(&self) -> Vec<SettingsPickerOption> {
+        [
+            (
+                AuthlibInjectorMode::Always,
+                "Always inject skin-authlib-injector on launch",
+            ),
+            (
+                AuthlibInjectorMode::ElyByOnly,
+                "Only inject when launching with an Ely.by account",
+            ),
+            (
+                AuthlibInjectorMode::Never,
+                "Do not inject skin-authlib-injector",
+            ),
+        ]
+        .into_iter()
+        .map(|(mode, detail)| SettingsPickerOption {
+            key: mode.key().to_owned(),
+            title: mode.label().to_owned(),
+            detail: Some(detail.to_owned()),
+            leading: None,
+            badge: None,
+            active: self.config.defaults.authlib_injector == mode,
+        })
+        .collect()
+    }
+
     fn open_choice_picker(&mut self, picker: ChoicePicker) {
         match picker {
             ChoicePicker::ImageProtocol => {
@@ -535,6 +564,12 @@ impl State {
                 self.settings_picker.reset();
                 self.settings_picker
                     .sync(self.gpu_mode_options(), Some(preferred));
+            }
+            ChoicePicker::AuthlibInjector => {
+                let preferred = self.config.defaults.authlib_injector.key();
+                self.settings_picker.reset();
+                self.settings_picker
+                    .sync(self.authlib_injector_options(), Some(preferred));
             }
         }
         self.choice_picker = Some(picker);
@@ -609,11 +644,18 @@ impl State {
                         self.config.windows.cpu_priority = priority;
                         self.save_pending = true;
                     }
-                } else if picker == ChoicePicker::GpuMode
-                    && let Some(mode) = GpuMode::from_key(&value)
-                    && self.config.windows.gpu_mode != mode
+                } else if picker == ChoicePicker::GpuMode {
+                    if let Some(mode) = GpuMode::from_key(&value)
+                        && self.config.windows.gpu_mode != mode
+                    {
+                        self.config.windows.gpu_mode = mode;
+                        self.save_pending = true;
+                    }
+                } else if picker == ChoicePicker::AuthlibInjector
+                    && let Some(mode) = AuthlibInjectorMode::from_key(&value)
+                    && self.config.defaults.authlib_injector != mode
                 {
-                    self.config.windows.gpu_mode = mode;
+                    self.config.defaults.authlib_injector = mode;
                     self.save_pending = true;
                 }
                 self.choice_picker = None;
@@ -687,6 +729,23 @@ impl State {
             index.checked_sub(1).unwrap_or(GpuMode::ALL.len() - 1)
         };
         self.config.windows.gpu_mode = GpuMode::ALL[next];
+        self.save_pending = true;
+        self.error = None;
+    }
+
+    fn cycle_authlib_injector(&mut self, forward: bool) {
+        let index = AuthlibInjectorMode::ALL
+            .iter()
+            .position(|mode| *mode == self.config.defaults.authlib_injector)
+            .unwrap_or(0);
+        let next = if forward {
+            (index + 1) % AuthlibInjectorMode::ALL.len()
+        } else {
+            index
+                .checked_sub(1)
+                .unwrap_or(AuthlibInjectorMode::ALL.len() - 1)
+        };
+        self.config.defaults.authlib_injector = AuthlibInjectorMode::ALL[next];
         self.save_pending = true;
         self.error = None;
     }
@@ -921,6 +980,12 @@ impl State {
             KeyCode::Char('l') | KeyCode::Right if self.selected == 26 => {
                 self.cycle_gpu_mode(true);
             }
+            KeyCode::Char('h') | KeyCode::Left if self.selected == 27 => {
+                self.cycle_authlib_injector(false);
+            }
+            KeyCode::Char('l') | KeyCode::Right if self.selected == 27 => {
+                self.cycle_authlib_injector(true);
+            }
             KeyCode::Enter => match self.selected {
                 0 => self.theme_picker = true,
                 1 => self.cycle_border(true),
@@ -937,6 +1002,7 @@ impl State {
                 25 => self.open_choice_picker(ChoicePicker::CpuPriority),
                 26 if self.windows_10_or_later => self.open_choice_picker(ChoicePicker::GpuMode),
                 26 => {}
+                27 => self.open_choice_picker(ChoicePicker::AuthlibInjector),
                 23 => return Action::ClearCache,
                 field => self.editing = Some(settings_text_area(vec![self.value(field)])),
             },
@@ -998,7 +1064,7 @@ fn available_themes() -> Vec<String> {
 
 pub fn popup_rect(area: Rect, state: &State) -> Rect {
     let form_width = (area.width * 86 / 100).saturating_sub(2);
-    let base_height = if cfg!(windows) { 44 } else { 40 };
+    let base_height = if cfg!(windows) { 48 } else { 44 };
     let form_height = base_height
         + tagged_row_count(&state.config.defaults.jvm_args, form_width).saturating_sub(1) as u16
         + tagged_row_count(
@@ -1014,6 +1080,8 @@ pub fn popup_rect(area: Rect, state: &State) -> Rect {
         8
     } else if state.choice_picker == Some(ChoicePicker::GpuMode) {
         6
+    } else if state.choice_picker == Some(ChoicePicker::AuthlibInjector) {
+        6
     } else if state.choice_picker.is_some() {
         (area.height / 2).max(10)
     } else {
@@ -1023,6 +1091,7 @@ pub fn popup_rect(area: Rect, state: &State) -> Rect {
         Some(ChoicePicker::Resolution) => 64,
         Some(ChoicePicker::CpuPriority) => 70,
         Some(ChoicePicker::GpuMode) => 66,
+        Some(ChoicePicker::AuthlibInjector) => 72,
         Some(ChoicePicker::ImageProtocol | ChoicePicker::ShortcutHints) => 60,
         None if state.java_picker_open => 72,
         None if state.theme_picker => 52,
@@ -1107,7 +1176,10 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut State) {
             ("E", " raw"),
             ("Esc", " back"),
         ])
-    } else if state.selected == 25 || (state.selected == 26 && state.windows_10_or_later) {
+    } else if state.selected == 25
+        || state.selected == 27
+        || (state.selected == 26 && state.windows_10_or_later)
+    {
         super::keybind_line(&[
             ("h/l", " adjust"),
             ("Enter", " choose"),
@@ -1137,6 +1209,7 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut State) {
             ChoicePicker::ShortcutHints => " Shortcut Guides ",
             ChoicePicker::CpuPriority => " CPU Priority ",
             ChoicePicker::GpuMode => " GPU Mode ",
+            ChoicePicker::AuthlibInjector => " Use Skin Authlib Injector ",
         }
     } else {
         " Launcher Settings "
@@ -1215,19 +1288,21 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
         ..area
     };
     #[cfg(windows)]
-    let sections: [(&str, &[usize]); 7] = [
+    let sections: [(&str, &[usize]); 8] = [
         ("Appearance", &[0, 1, 2, 24]),
         ("Launch Defaults", &[3, 4, 5, 6, 7, 8, 9]),
         ("Native Optimizations (Windows)", &[25, 26]),
+        ("Authlib Injector (for Ely.by skins)", &[27]),
         ("Content", &[10, 11, 12, 13, 14, 15, 16]),
         ("Storage", &[17, 18]),
         ("Notifications", &[19, 20, 21, 22]),
         ("Maintenance", &[23]),
     ];
     #[cfg(not(windows))]
-    let sections: [(&str, &[usize]); 6] = [
+    let sections: [(&str, &[usize]); 7] = [
         ("Appearance", &[0, 1, 2, 24]),
         ("Launch Defaults", &[3, 4, 5, 6, 7, 8, 9]),
+        ("Authlib Injector (for Ely.by skins)", &[27]),
         ("Content", &[10, 11, 12, 13, 14, 15, 16]),
         ("Storage", &[17, 18]),
         ("Notifications", &[19, 20, 21, 22]),
@@ -1262,6 +1337,7 @@ fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
                 ),
                 23 => vec![maintenance_line(state)],
                 25 => cpu_priority_lines(state, label, list_area.width),
+                27 => authlib_injector_lines(state),
                 _ => vec![global_field_line(state, *index, label)],
             };
             rows.push((Some(*index), lines));
@@ -1389,6 +1465,51 @@ fn maintenance_line(state: &State) -> Line<'static> {
             }),
         ),
     ])
+}
+
+fn authlib_injector_lines(state: &State) -> Vec<Line<'static>> {
+    let theme = THEME.as_ref();
+    let selected = state.selected == 27;
+    let bg = if selected {
+        theme.stripe()
+    } else {
+        theme.surface()
+    };
+    vec![
+        Line::from(vec![
+            Span::styled(
+                if selected { "▌ " } else { "  " },
+                Style::default().fg(theme.accent()),
+            ),
+            Span::styled(
+                "Use Skin Authlib Injector: ",
+                Style::default().fg(theme.text_dim()),
+            ),
+            Span::styled(
+                state.config.defaults.authlib_injector.label(),
+                Style::default()
+                    .fg(if selected {
+                        theme.accent()
+                    } else {
+                        theme.text()
+                    })
+                    .add_modifier(if selected {
+                        Modifier::BOLD
+                    } else {
+                        Modifier::empty()
+                    }),
+            ),
+        ])
+        .style(Style::default().bg(bg)),
+        Line::from(vec![
+            Span::raw("  "),
+            Span::styled(
+                "The injector allows using skins from ely.by; without it, skins from ely.by won't show.",
+                Style::default().fg(theme.text_dim()),
+            ),
+        ])
+        .style(Style::default().bg(bg)),
+    ]
 }
 
 fn cpu_priority_lines(state: &State, label: &str, width: u16) -> Vec<Line<'static>> {
@@ -1971,7 +2092,7 @@ mod tests {
             .defaults
             .environment
             .insert("FOO".to_owned(), "bar".to_owned());
-        let backend = ratatui::backend::TestBackend::new(120, 45);
+        let backend = ratatui::backend::TestBackend::new(120, 50);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
 
         terminal
@@ -2061,7 +2182,7 @@ mod tests {
         ));
         assert_eq!(state.config.windows.gpu_mode, GpuMode::HighPerformance);
 
-        let backend = ratatui::backend::TestBackend::new(120, 45);
+        let backend = ratatui::backend::TestBackend::new(120, 50);
         let mut terminal = ratatui::Terminal::new(backend).unwrap();
         terminal
             .draw(|frame| {
@@ -2213,5 +2334,46 @@ mod tests {
             })
             .unwrap();
         assert!(terminal.backend().to_string().contains("install"));
+    }
+
+    #[test]
+    fn authlib_injector_section_renders_cycles_and_picks() {
+        let mut state = State::new();
+        state.config.defaults.authlib_injector = AuthlibInjectorMode::Always;
+        state.selected = 27;
+
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Char('l'))),
+            Action::Save(..)
+        ));
+        assert_eq!(
+            state.config.defaults.authlib_injector,
+            AuthlibInjectorMode::ElyByOnly
+        );
+
+        state.handle_key(&KeyEvent::from(KeyCode::Enter));
+        assert_eq!(state.choice_picker, Some(ChoicePicker::AuthlibInjector));
+        state.handle_key(&KeyEvent::from(KeyCode::Down));
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Enter)),
+            Action::Save(..)
+        ));
+        assert_eq!(
+            state.config.defaults.authlib_injector,
+            AuthlibInjectorMode::Never
+        );
+
+        let backend = ratatui::backend::TestBackend::new(120, 50);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = popup_rect(frame.area(), &state);
+                render(frame, area, &mut state);
+            })
+            .unwrap();
+        let screen = terminal.backend().to_string();
+        assert!(screen.contains("Authlib Injector (for Ely.by skins)"));
+        assert!(screen.contains("Use Skin Authlib Injector:"));
+        assert!(screen.contains("The injector allows using skins from ely.by"));
     }
 }

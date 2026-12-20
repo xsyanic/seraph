@@ -113,6 +113,10 @@ impl MetadataPaths {
         self.root.join("java")
     }
 
+    pub fn agents_dir(&self) -> PathBuf {
+        self.root.join("agents")
+    }
+
     pub fn provider_cache(&self, provider: &str) -> PathBuf {
         self.cache().join("providers").join(provider)
     }

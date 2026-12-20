@@ -10,6 +10,7 @@ pub use accounts::{
     is_valid_minecraft_username, offline_uuid,
 };
 pub use elyby::{
-    ELY_BY_REGISTER_URL, ElyByError, ElyByLookupResult, fetch_elyby_account, start_elyby_lookup,
+    ELY_BY_REGISTER_URL, ELY_BY_SERVER_URL, ElyByError, ElyByLookupResult, fetch_elyby_account,
+    start_elyby_lookup,
 };
 pub use oauth::{DeviceCodeInfo, MicrosoftAuth, refresh_and_get_token, start_microsoft_auth};

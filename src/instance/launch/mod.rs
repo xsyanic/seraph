@@ -842,10 +842,38 @@ pub async fn launch(
         user_type,
     };
 
-    let invocation = tokio::select! {
+    let mut invocation = tokio::select! {
         result = build_launch_invocation(config, instances_dir, meta_dir, &auth, quick_play_world) => result?,
         _ = wait_for_kill(&mut kill_rx) => return Err(LaunchError::Cancelled),
     };
+    let authlib_mode = crate::config::SETTINGS.read().defaults.authlib_injector;
+    if crate::instance::authlib_injector::should_apply_authlib_injector(
+        authlib_mode,
+        &acc.account_type,
+    ) {
+        let agent_result = tokio::select! {
+            result = crate::instance::authlib_injector::ensure_authlib_injector(meta_dir) => result,
+            _ = wait_for_kill(&mut kill_rx) => return Err(LaunchError::Cancelled),
+        };
+        match agent_result {
+            Ok(jar_path) => {
+                let arg = crate::instance::authlib_injector::javaagent_arg(&jar_path);
+                tracing::info!("[{}] Using skin-authlib-injector: {}", name, arg);
+                invocation.jvm_args.push(arg);
+            }
+            Err(error) => {
+                tracing::warn!(
+                    "[{}] Could not prepare skin-authlib-injector: {}; launching without it",
+                    name,
+                    error
+                );
+                crate::feedback::errors::push_message(
+                    tracing::Level::WARN,
+                    format!("Could not prepare skin-authlib-injector: {error}"),
+                );
+            }
+        }
+    }
     let instance_dir = instances_dir.join(&config.name);
     tracing::debug!(
         "[{}] Prepared launch invocation: working_dir={} classpath_entries={} jvm_args={} extra_args={} game_args={} main_class={}",

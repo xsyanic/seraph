@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Constantin Bauer
 // SPDX-License-Identifier: GPL-3.0-only
 
+pub mod authlib_injector;
 pub mod config_sync;
 pub mod content;
 pub mod desktop;

@@ -20,6 +20,8 @@ environment = {}
 # inherited by instances that use launcher window defaults
 window_mode = "windowed"
 resolution = [854, 480]
+# skin-authlib-injector mode for Ely.by skins: always, ely_by_only, or never
+authlib_injector = "ely_by_only"
 
 [ui]
 # image protocol: auto, halfblocks, quadrants, kitty, or iterm2

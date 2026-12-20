@@ -1342,10 +1342,10 @@ fn launcher_settings_expand_to_storage_and_confirm_cache_cleanup() {
     ui.add_instance("global-settings-test");
     ui.key(KeyCode::Char('G'));
 
-    let windows_fields = if cfg!(windows) { 2 } else { 0 };
     // Land on Metadata so Storage, Instances, and Metadata are all scrolled into view.
-    let storage_index = 19 + windows_fields;
-    let clear_cache_index = 24 + windows_fields;
+    let extra_fields = 1 + if cfg!(windows) { 2 } else { 0 };
+    let storage_index = 19 + extra_fields;
+    let clear_cache_index = 24 + extra_fields;
 
     for _ in 0..storage_index {
         ui.key(KeyCode::Char('j'));

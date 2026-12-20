@@ -274,6 +274,50 @@ impl Paths {
     }
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AuthlibInjectorMode {
+    Always,
+    #[default]
+    ElyByOnly,
+    Never,
+}
+
+impl AuthlibInjectorMode {
+    pub const ALL: [Self; 3] = [Self::Always, Self::ElyByOnly, Self::Never];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Always => "Always",
+            Self::ElyByOnly => "When using Ely.by account",
+            Self::Never => "No",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Always => "always",
+            Self::ElyByOnly => "ely_by_only",
+            Self::Never => "never",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "always" => Some(Self::Always),
+            "ely_by_only" => Some(Self::ElyByOnly),
+            "never" => Some(Self::Never),
+            _ => None,
+        }
+    }
+}
+
+impl fmt::Display for AuthlibInjectorMode {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.label())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Defaults {
     #[serde(default = "default_memory_min")]
@@ -289,6 +333,8 @@ pub struct Defaults {
     #[serde(default = "default_resolution")]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resolution: Option<(u32, u32)>,
+    #[serde(default)]
+    pub authlib_injector: AuthlibInjectorMode,
 }
 
 fn default_memory_min() -> String {
@@ -311,6 +357,7 @@ impl Default for Defaults {
             environment: BTreeMap::new(),
             window_mode: WindowMode::default(),
             resolution: default_resolution(),
+            authlib_injector: AuthlibInjectorMode::default(),
         }
     }
 }
