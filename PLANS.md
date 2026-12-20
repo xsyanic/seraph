@@ -1,4 +1,1 @@
-- Add java installer + automatic java version detection
-- Check for updates
-- Ely.by account with [skin-authlib-injector](https://github.com/syaniclauncher/skin-authlib-injector) (fetch UUID only when creating account, no need of auth)
--
+- automatic updates ig

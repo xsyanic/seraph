@@ -113,23 +113,38 @@ jobs:
           upload_paths="$(dist print-upload-files-from-manifest --manifest dist-manifest.json)"
           renamed_paths=""
           while IFS= read -r path; do
+            path="${path%$'\r'}"
             [[ -z "$path" ]] && continue
 
-            directory="${path%/*}"
-            base="${path##*/}"
+            if [[ "$path" == *\\* ]]; then
+              sep='\'
+              directory="${path%\\*}"
+              base="${path##*\\}"
+            elif [[ "$path" == */* ]]; then
+              sep='/'
+              directory="${path%/*}"
+              base="${path##*/}"
+            else
+              sep='/'
+              directory='.'
+              base="$path"
+            fi
+
             if [[ "$base" == seraph-* && "$base" != seraph-${APP_VERSION}-* ]]; then
               suffix="${base#seraph-}"
-              renamed="${directory}/seraph-${APP_VERSION}-${suffix}"
-              mv -- "$path" "$renamed"
+              renamed="${directory}${sep}seraph-${APP_VERSION}-${suffix}"
+              path_fs="${path//\\//}"
+              renamed_fs="${renamed//\\//}"
+              mv -- "$path_fs" "$renamed_fs"
 
               old_name="$base"
-              renamed_name="${renamed##*/}"
+              renamed_name="${renamed##*"$sep"}"
               if [[ "$old_name" == *.sha256 ]]; then
                 archive_name="${old_name%.sha256}"
                 renamed_archive_name="${renamed_name%.sha256}"
-                checksum_content="$(cat -- "$renamed")"
+                checksum_content="$(cat -- "$renamed_fs")"
                 checksum_content="${checksum_content//"$archive_name"/"$renamed_archive_name"}"
-                printf "%s\n" "$checksum_content" > "$renamed"
+                printf "%s\n" "$checksum_content" > "$renamed_fs"
               else
                 archive_name="$old_name"
                 renamed_archive_name="$renamed_name"
