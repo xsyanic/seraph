@@ -5,6 +5,75 @@ use super::*;
 use crate::tui::tests::harness::UiHarness;
 
 #[test]
+fn renaming_instance_releases_active_watchers() {
+    let mut ui = UiHarness::new();
+    ui.add_instance("2.3.6");
+    let old_dir = ui.instance_path("2.3.6");
+    let mods_dir = crate::storage::InstancePaths::new(old_dir.clone())
+        .minecraft()
+        .join("mods");
+    std::fs::create_dir_all(&mods_dir).unwrap();
+    ui.app.instances_state.list_state.selected = Some(0);
+    ui.app.sync_instance_content();
+    ui.app.mods_state.watch_dir(mods_dir);
+    let config_path = old_dir.join("instance.json");
+    ui.app.watch_edited_config(&config_path).unwrap();
+
+    ui.app
+        .rename_instance("2.3.6", "1.21.11 fabric")
+        .expect("rename instance with active watchers");
+
+    let new_dir = ui.instance_path("1.21.11 fabric");
+    assert!(!old_dir.exists());
+    assert!(new_dir.exists());
+    assert_eq!(ui.app.instances_state.instances[0].name, "1.21.11 fabric");
+    assert_eq!(
+        ui.app
+            .instance_manager
+            .load_one("1.21.11 fabric")
+            .unwrap()
+            .name,
+        "1.21.11 fabric"
+    );
+    assert_eq!(ui.app.edited_config_watches.len(), 1);
+    assert_eq!(
+        ui.app.edited_config_watches[0].path,
+        std::path::absolute(new_dir.join("instance.json")).unwrap()
+    );
+    assert!(ui.app.mods_state.watched_dir().is_none());
+}
+
+#[test]
+fn failed_rename_restores_active_watchers() {
+    let mut ui = UiHarness::new();
+    ui.add_instance("Source");
+    ui.add_instance("Existing");
+    let source_dir = ui.instance_path("Source");
+    let mods_dir = crate::storage::InstancePaths::new(source_dir.clone())
+        .minecraft()
+        .join("mods");
+    std::fs::create_dir_all(&mods_dir).unwrap();
+    ui.app.instances_state.list_state.selected = Some(0);
+    ui.app.sync_instance_content();
+    ui.app.mods_state.watch_dir(mods_dir.clone());
+    ui.app
+        .watch_edited_config(&source_dir.join("instance.json"))
+        .unwrap();
+
+    let err = ui.app.rename_instance("Source", "Existing").unwrap_err();
+    assert!(matches!(
+        err,
+        crate::instance::manager::InstanceError::AlreadyExists(_)
+    ));
+    assert_eq!(ui.app.mods_state.watched_dir(), Some(mods_dir.as_path()));
+    assert_eq!(ui.app.edited_config_watches.len(), 1);
+    assert_eq!(
+        ui.app.edited_config_watches[0].path,
+        std::path::absolute(source_dir.join("instance.json")).unwrap()
+    );
+}
+
+#[test]
 fn instance_switches_keep_scans_empty_lists_selections_and_reconciliation_cached() {
     let mut ui = UiHarness::new();
     ui.add_instance("Cached A");

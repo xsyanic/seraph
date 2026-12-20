@@ -1285,6 +1285,132 @@ impl App {
         }
     }
 
+    pub(super) fn rename_instance(
+        &mut self,
+        old_name: &str,
+        new_name: &str,
+    ) -> Result<(), crate::instance::manager::InstanceError> {
+        let trimmed = new_name.trim();
+        if trimmed.is_empty() || trimmed == old_name {
+            return self.instance_manager.rename(old_name, new_name);
+        }
+        crate::instance::manager::validate_name(old_name)?;
+        crate::instance::manager::validate_name(trimmed)?;
+        let old_dir = self.instance_manager.instances_dir.join(old_name);
+        let paused = self.pause_instance_watches(&old_dir);
+        match self.instance_manager.rename(old_name, new_name) {
+            Ok(()) => {
+                if let Some(inst) = self
+                    .instances_state
+                    .instances
+                    .iter_mut()
+                    .find(|i| i.name == old_name)
+                {
+                    inst.name = trimmed.to_owned();
+                }
+                self.forget_instance_content(old_name);
+                let new_dir = self.instance_manager.instances_dir.join(trimmed);
+                self.restore_edited_config_watches(
+                    paused.edited_configs,
+                    Some((&old_dir, &new_dir)),
+                );
+                Ok(())
+            }
+            Err(error) => {
+                self.restore_instance_watches(paused);
+                Err(error)
+            }
+        }
+    }
+
+    fn pause_instance_watches(&mut self, old_dir: &std::path::Path) -> PausedInstanceWatches {
+        let mut content = Vec::new();
+        let active_lists = [
+            &mut self.mods_state,
+            &mut self.resource_packs_state,
+            &mut self.shaders_state,
+            &mut self.worlds_state,
+            &mut self.world_datapacks_state,
+        ];
+        for (slot, state) in active_lists.into_iter().enumerate() {
+            if state
+                .watched_dir()
+                .is_some_and(|dir| path_within_dir(dir, old_dir))
+                && let Some(dir) = state.stop_watching()
+            {
+                content.push((None, slot, dir));
+            }
+        }
+        for (key, cached) in &mut self.cached_instance_content {
+            for (slot, state) in cached.content_lists_mut().into_iter().enumerate() {
+                if state
+                    .watched_dir()
+                    .is_some_and(|dir| path_within_dir(dir, old_dir))
+                    && let Some(dir) = state.stop_watching()
+                {
+                    content.push((Some(key.clone()), slot, dir));
+                }
+            }
+        }
+        let mut edited_configs = Vec::new();
+        let mut idx = 0;
+        while idx < self.edited_config_watches.len() {
+            if path_within_dir(&self.edited_config_watches[idx].path, old_dir) {
+                let watch = self.edited_config_watches.swap_remove(idx);
+                edited_configs.push(watch.path);
+            } else {
+                idx += 1;
+            }
+        }
+        PausedInstanceWatches {
+            content,
+            edited_configs,
+        }
+    }
+
+    fn restore_instance_watches(&mut self, paused: PausedInstanceWatches) {
+        for (key, slot, dir) in paused.content {
+            let state = match key {
+                None => match slot {
+                    0 => Some(&mut self.mods_state),
+                    1 => Some(&mut self.resource_packs_state),
+                    2 => Some(&mut self.shaders_state),
+                    3 => Some(&mut self.worlds_state),
+                    4 => Some(&mut self.world_datapacks_state),
+                    _ => None,
+                },
+                Some(ref key) => self
+                    .cached_instance_content
+                    .get_mut(key)
+                    .and_then(|cached| cached.content_lists_mut().into_iter().nth(slot)),
+            };
+            if let Some(state) = state {
+                state.watch_dir(dir);
+            }
+        }
+        self.restore_edited_config_watches(paused.edited_configs, None);
+    }
+
+    fn restore_edited_config_watches(
+        &mut self,
+        paths: Vec<std::path::PathBuf>,
+        relocate: Option<(&std::path::Path, &std::path::Path)>,
+    ) {
+        for path in paths {
+            let target = if let Some((old_dir, new_dir)) = relocate {
+                relocate_path(&path, old_dir, new_dir).unwrap_or(path)
+            } else {
+                path
+            };
+            if let Err(error) = self.watch_edited_config(&target) {
+                tracing::warn!(
+                    "Failed to restore edited file watch for {}: {error}",
+                    target.display()
+                );
+            }
+        }
+    }
+
     pub(super) fn forget_instance_content(&mut self, instance_name: &str) {
         crate::instance::content::updates::cancel(Some(
             &crate::storage::InstancePaths::new(
@@ -1329,6 +1455,55 @@ impl App {
             self.screenshots_state.set_protocol(idx, proto);
         }
     }
+}
+
+struct PausedInstanceWatches {
+    content: Vec<(
+        Option<super::app::InstanceContentKey>,
+        usize,
+        std::path::PathBuf,
+    )>,
+    edited_configs: Vec<std::path::PathBuf>,
+}
+
+fn strip_dir_prefix(path: &std::path::Path, dir: &std::path::Path) -> Option<std::path::PathBuf> {
+    let abs_path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let abs_dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if let Ok(rel) = abs_path.strip_prefix(&abs_dir) {
+        return Some(rel.to_path_buf());
+    }
+    #[cfg(windows)]
+    {
+        use std::path::Component;
+        let mut path_components = abs_path.components();
+        for dir_component in abs_dir.components() {
+            let path_component = path_components.next()?;
+            let matches = match (path_component, dir_component) {
+                (Component::Normal(left), Component::Normal(right)) => {
+                    left.eq_ignore_ascii_case(right)
+                }
+                (left, right) => left == right,
+            };
+            if !matches {
+                return None;
+            }
+        }
+        return Some(path_components.as_path().to_path_buf());
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+fn path_within_dir(path: &std::path::Path, dir: &std::path::Path) -> bool {
+    strip_dir_prefix(path, dir).is_some()
+}
+
+fn relocate_path(
+    path: &std::path::Path,
+    old_dir: &std::path::Path,
+    new_dir: &std::path::Path,
+) -> Option<std::path::PathBuf> {
+    strip_dir_prefix(path, old_dir).map(|rel| new_dir.join(rel))
 }
 
 pub(super) struct EditedConfigWatch {

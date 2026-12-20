@@ -826,9 +826,45 @@ pub(crate) fn paths_alias(left: &Path, right: &Path) -> std::io::Result<bool> {
     }
 }
 
+#[cfg(windows)]
+fn fs_rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    // <@google-antigravity> On Windows, dropping a ReadDirectoryChangesWatcher releases its directory
+    // handle asynchronously, and transient locks (e.g. indexing/AV) can briefly
+    // reject renaming an instance directory with ERROR_ACCESS_DENIED (5) or
+    // ERROR_SHARING_VIOLATION (32)
+
+    // <@xsyanic> yea totally I understand that
+
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    const MAX_RETRIES: u32 = 20;
+    let mut attempt = 0;
+    loop {
+        match std::fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(err)
+                if attempt < MAX_RETRIES
+                    && matches!(
+                        err.raw_os_error(),
+                        Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION)
+                    ) =>
+            {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            Err(err) => return Err(err),
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn fs_rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::rename(from, to)
+}
+
 pub(crate) fn rename_path(from: &Path, to: &Path, aliases_source: bool) -> std::io::Result<()> {
     if !aliases_source {
-        return std::fs::rename(from, to);
+        return fs_rename(from, to);
     }
     let temporary = tempfile::Builder::new()
         .prefix(".rmcl-rename-")
@@ -837,9 +873,9 @@ pub(crate) fn rename_path(from: &Path, to: &Path, aliases_source: bool) -> std::
                 .ok_or_else(|| std::io::Error::other("Path has no parent"))?,
         )?;
     let staged = temporary.path().join("original");
-    std::fs::rename(from, &staged)?;
-    if let Err(error) = std::fs::rename(&staged, to) {
-        if let Err(rollback) = std::fs::rename(&staged, from) {
+    fs_rename(from, &staged)?;
+    if let Err(error) = fs_rename(&staged, to) {
+        if let Err(rollback) = fs_rename(&staged, from) {
             let retained = temporary.keep();
             return Err(std::io::Error::other(format!(
                 "Could not rename '{}' to '{}': {error}; rollback failed: {rollback}; original retained at '{}'",

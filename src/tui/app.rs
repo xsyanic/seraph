@@ -102,6 +102,16 @@ pub(super) struct CachedInstanceContent {
 }
 
 impl CachedInstanceContent {
+    pub(super) fn content_lists_mut(&mut self) -> [&mut widgets::content::ContentListState; 5] {
+        [
+            &mut self.mods,
+            &mut self.resource_packs,
+            &mut self.shaders,
+            &mut self.worlds,
+            &mut self.world_datapacks,
+        ]
+    }
+
     pub fn swap(&mut self, app: &mut App) {
         std::mem::swap(&mut self.mods, &mut app.mods_state);
         std::mem::swap(&mut self.resource_packs, &mut app.resource_packs_state);

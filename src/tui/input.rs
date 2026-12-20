@@ -1058,17 +1058,8 @@ impl App {
                             let new_name = self.instances_state.renaming.take().unwrap_or_default();
                             if let Some(inst) = self.instances_state.selected_instance() {
                                 let old_name = inst.name.clone();
-                                match self.instance_manager.rename(&old_name, &new_name) {
-                                    Ok(()) => {
-                                        if let Some(inst) = self
-                                            .instances_state
-                                            .instances
-                                            .iter_mut()
-                                            .find(|i| i.name == old_name)
-                                        {
-                                            inst.name = new_name.trim().to_owned();
-                                        }
-                                    }
+                                match self.rename_instance(&old_name, &new_name) {
+                                    Ok(()) => {}
                                     Err(e) => {
                                         tracing::error!(
                                             "Failed to rename instance '{}': {}",
