@@ -706,7 +706,9 @@ fn version_info(file: File) -> VersionInfo {
         .game_versions
         .iter()
         .filter_map(|version| match version.to_ascii_lowercase().as_str() {
-            "fabric" | "forge" | "neoforge" | "quilt" => Some(version.to_ascii_lowercase()),
+            "fabric" | "forge" | "neoforge" | "quilt" | "liteloader" | "cauldron" => {
+                Some(version.to_ascii_lowercase())
+            }
             _ => None,
         })
         .collect();

@@ -2293,3 +2293,61 @@ async fn installation_rejects_linked_destinations_and_dangling_targets() {
             .is_empty()
     );
 }
+
+#[tokio::test]
+async fn untagged_legacy_curseforge_mod_is_accepted_while_mismatches_are_rejected() {
+    let mut forge_189 = instance();
+    forge_189.game_version = "1.8.9".to_owned();
+    forge_189.loader = ModLoader::Forge;
+    forge_189.loader_version = Some("11.15.1.2318".to_owned());
+
+    let mut untagged = version(
+        "mouse-tweaks-2.6.2",
+        "mouse-tweaks",
+        VersionType::Release,
+        "2016-01-01",
+        Vec::new(),
+    );
+    untagged.version_number = "[1.8.9] Mouse Tweaks 2.6.2".to_owned();
+    untagged.game_versions = vec!["1.8.9".to_owned()];
+    untagged.loaders = Vec::new();
+
+    let registry = provider(vec![untagged.clone()]).registry();
+    let temp = tempfile::tempdir().unwrap();
+    let plan = resolve(
+        &registry,
+        &ContentManifest::default(),
+        temp.path(),
+        &forge_189,
+        root(untagged.clone()),
+    )
+    .await
+    .unwrap();
+    assert_eq!(plan.items.len(), 1);
+    assert_eq!(plan.items[0].version.id, "mouse-tweaks-2.6.2");
+
+    let mut wrong_loader = untagged.clone();
+    wrong_loader.loaders = vec!["fabric".to_owned()];
+    let err = validate_compatible(
+        &wrong_loader,
+        &forge_189,
+        ContentKind::Mod,
+        "Selected version",
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("Selected version"));
+    assert!(err.contains("does not support Minecraft 1.8.9 with Forge"));
+
+    let mut wrong_game = untagged;
+    wrong_game.game_versions = vec!["1.12.2".to_owned()];
+    assert!(
+        validate_compatible(
+            &wrong_game,
+            &forge_189,
+            ContentKind::Mod,
+            "Selected version"
+        )
+        .is_err()
+    );
+}

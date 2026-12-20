@@ -557,7 +557,7 @@ pub async fn resolve(
         NetError::Parse(format!("{} content provider is unavailable", root.provider))
     })?;
     let root_version = provider.version(&root.version.id).await?;
-    validate_compatible(&root_version, instance, root.kind)?;
+    validate_compatible(&root_version, instance, root.kind, "Selected version")?;
     if !root_version.project_id.is_empty() && root_version.project_id != root.project_id {
         return Err(NetError::Parse(format!(
             "Selected version belongs to project '{}', not '{}'",
@@ -922,7 +922,11 @@ async fn resolve_requirement(
             None => None,
         };
         match installed_version {
-            Some(version) if validate_compatible(&version, instance, kind).is_ok() => version,
+            Some(version)
+                if validate_compatible(&version, instance, kind, "Required dependency").is_ok() =>
+            {
+                version
+            }
             _ => {
                 let versions = provider
                     .compatible_versions(&project_id, kind, &instance.game_version, instance.loader)
@@ -935,7 +939,7 @@ async fn resolve_requirement(
             }
         }
     };
-    validate_compatible(&version, instance, kind)?;
+    validate_compatible(&version, instance, kind, "Required dependency")?;
     if !version.project_id.is_empty() && version.project_id != project_id {
         return Err(NetError::Parse(format!(
             "Dependency version '{}' belongs to project '{}', not '{}'",
@@ -1086,20 +1090,23 @@ fn validate_compatible(
     version: &VersionInfo,
     instance: &InstanceConfig,
     kind: ContentKind,
+    label: &str,
 ) -> Result<(), NetError> {
     let loader = instance.loader.to_string().to_ascii_lowercase();
     let supports_game = version
         .game_versions
         .iter()
         .any(|game_version| game_version == &instance.game_version);
+    // Legacy CurseForge files (e.g. MC 1.8.9) often omit loader tags in `gameVersions`.
     let supports_loader = kind != ContentKind::Mod
+        || version.loaders.is_empty()
         || version
             .loaders
             .iter()
             .any(|candidate| candidate.eq_ignore_ascii_case(&loader));
     if !supports_game || !supports_loader {
         return Err(NetError::Parse(format!(
-            "Required dependency '{}' does not support Minecraft {} with {}",
+            "{label} '{}' does not support Minecraft {} with {}",
             version.version_number, instance.game_version, instance.loader
         )));
     }

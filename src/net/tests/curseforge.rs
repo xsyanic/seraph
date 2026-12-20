@@ -117,6 +117,22 @@ fn curseforge_file_maps_to_shared_version() {
     assert_eq!(version.files[0].hashes["sha1"], "abc");
 }
 
+#[test]
+fn version_info_preserves_liteloader_and_cauldron_tags() {
+    let file: File = serde_json::from_str(
+        r#"{
+            "id": 2,
+            "modId": 7,
+            "displayName": "Legacy 1.0",
+            "fileName": "legacy.jar",
+            "gameVersions": ["1.8.9", "LiteLoader"]
+        }"#,
+    )
+    .unwrap();
+    let version = version_info(file);
+    assert_eq!(version.loaders, ["liteloader"]);
+}
+
 #[tokio::test]
 async fn fingerprint_resolution_uses_file_fingerprint_and_keeps_exact_hashes() {
     use wiremock::matchers::{body_json, header, method, path};
