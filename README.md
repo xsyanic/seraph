@@ -48,6 +48,10 @@ Most Minecraft launchers are heavy for what they do. seraph is a complete launch
 | LiteLoader | ❌ |
 | Rift       | ❌ |
 
+## importing modpacks
+
+Direct imports accept a local archive, a Modrinth URL, or a Modrinth project slug. Importing from CurseForge requires a build-time [API key](#curseforge-api-key).
+
 ## performance
 
 Memory measurements were taken from a release build on a Windows 10 LTSC machine.
@@ -57,9 +61,6 @@ Memory measurements were taken from a release build on a Windows 10 LTSC machine
 | ![](/assets/memorytest-windows-terminal.png) | ![](/assets/memorytest-windows-cmd.png) |
 | About **30 MB RAM** or less. Supports image previews, so mod icons and images display properly. [Download Windows Terminal](https://apps.microsoft.com/detail/9n0dx20hk701) and [set it as your default terminal](https://devblogs.microsoft.com/commandline/windows-terminal-as-your-default-command-line-experience/). | About **20 MB RAM** or less. No image preview support, and it may occasionally freeze when running TUI applications. |
 
-## importing modpacks
-
-Direct imports accept a local archive, a Modrinth URL, or a Modrinth project slug. Importing from CurseForge requires a build-time [API key](#curseforge-api-key).
 
 ## installation
 
