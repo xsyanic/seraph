@@ -27,15 +27,6 @@ Written in Rust. Fork of [rmcl](https://github.com/objz/rmcl), mostly for person
 
 Most Minecraft launchers are heavy for what they do. seraph is a complete launcher that runs in your terminal and stays light on memory, without giving up the features you'd expect: instance management, mod and modpack browsing, multiple accounts, and import/export.
 
-## Performance
-
-Memory measurements were taken from a release build on a Windows 10 LTSC machine.
-
-| ⭐ Windows Terminal (recommended) | Windows CMD |
-|:---:|:---:|
-| ![](/assets/memorytest-windows-terminal.png) | ![](/assets/memorytest-windows-cmd.png) |
-| About **30 MB RAM** or less. Supports image previews, so mod icons and images display properly. [Download Windows Terminal](https://apps.microsoft.com/detail/9n0dx20hk701) and [set it as your default terminal](https://devblogs.microsoft.com/commandline/windows-terminal-as-your-default-command-line-experience/). | About **20 MB RAM** or less. No image preview support, and it may occasionally freeze when running TUI applications. |
-
 ## features
 
 - **Instances** for Vanilla and every major mod loader (see below)
@@ -56,6 +47,15 @@ Memory measurements were taken from a release build on a Windows 10 LTSC machine
 | Quilt      | ✅ |
 | LiteLoader | ❌ |
 | Rift       | ❌ |
+
+## performance
+
+Memory measurements were taken from a release build on a Windows 10 LTSC machine.
+
+| ⭐ Windows Terminal (recommended) | Windows CMD |
+|:---:|:---:|
+| ![](/assets/memorytest-windows-terminal.png) | ![](/assets/memorytest-windows-cmd.png) |
+| About **30 MB RAM** or less. Supports image previews, so mod icons and images display properly. [Download Windows Terminal](https://apps.microsoft.com/detail/9n0dx20hk701) and [set it as your default terminal](https://devblogs.microsoft.com/commandline/windows-terminal-as-your-default-command-line-experience/). | About **20 MB RAM** or less. No image preview support, and it may occasionally freeze when running TUI applications. |
 
 ## importing modpacks
 
