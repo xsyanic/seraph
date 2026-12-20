@@ -23,6 +23,7 @@ pub struct Account {
 pub enum AccountType {
     Microsoft,
     Offline,
+    ElyBy,
 }
 
 #[derive(Debug)]

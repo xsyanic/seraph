@@ -34,7 +34,7 @@ struct McProfile {
     name: String,
 }
 
-fn normalize_profile_uuid(id: &str) -> Option<String> {
+pub(crate) fn normalize_profile_uuid(id: &str) -> Option<String> {
     (id.len() == 32 && id.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| {
         format!(
             "{}-{}-{}-{}-{}",
@@ -214,7 +214,7 @@ pub async fn refresh_and_get_token(
     account: &Account,
 ) -> Result<(String, Option<String>, Option<i64>), String> {
     match account.account_type {
-        AccountType::Offline => Ok(("0".to_owned(), None, None)),
+        AccountType::Offline | AccountType::ElyBy => Ok(("0".to_owned(), None, None)),
         AccountType::Microsoft => {
             let now = chrono::Utc::now().timestamp();
             if let Some(cached) = valid_cached_mc_token(account, now) {

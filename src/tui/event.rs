@@ -722,6 +722,7 @@ impl App {
             FocusedArea::Account => matches!(
                 self.account_state.add_mode,
                 widgets::account::AddMode::OfflineNameInput(_)
+                    | widgets::account::AddMode::ElyByNameInput(_)
             ),
             FocusedArea::Settings => matches!(
                 self.settings_state.add_mode,

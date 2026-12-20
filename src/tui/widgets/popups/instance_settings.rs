@@ -371,8 +371,11 @@ impl State {
             .map(|account| SettingsPickerOption {
                 key: account.uuid.clone(),
                 title: account.username.clone(),
-                detail: (account.account_type == AccountType::Offline)
-                    .then(|| "(Offline)".to_owned()),
+                detail: match account.account_type {
+                    AccountType::Offline => Some("(Offline)".to_owned()),
+                    AccountType::ElyBy => Some("(Ely.by)".to_owned()),
+                    AccountType::Microsoft => None,
+                },
                 leading: Some(if account.active { "▸ " } else { "  " }.to_owned()),
                 active: account.active,
                 badge: (automatic && account.active).then_some(SettingsPickerBadge::Auto),

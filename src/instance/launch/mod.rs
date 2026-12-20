@@ -825,14 +825,14 @@ pub async fn launch(
             Ok(triple) => triple,
             Err(e) => return Err(LaunchError::Auth(format!("Authentication failed: {e}"))),
         },
-        AccountType::Offline => ("0".to_string(), None, None),
+        AccountType::Offline | AccountType::ElyBy => ("0".to_string(), None, None),
     };
 
     account_store.update_credentials(&acc.uuid, new_refresh, &token, new_expires)?;
 
     let user_type = match acc.account_type {
         AccountType::Microsoft => "msa",
-        AccountType::Offline => "legacy",
+        AccountType::Offline | AccountType::ElyBy => "legacy",
     };
 
     let auth = LaunchAuth {

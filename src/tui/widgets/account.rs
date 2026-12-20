@@ -11,7 +11,9 @@ use ratatui::{
 };
 use tui_widget_list::{ListBuilder, ListState as TuiListState, ListView};
 
-use crate::auth::{self, AccountStore, AccountType, AuthResult, DeviceCodeInfo};
+use crate::auth::{
+    self, AccountStore, AccountType, AuthResult, DeviceCodeInfo, ElyByError, ElyByLookupResult,
+};
 use crate::config::theme::{BORDER_STYLE, THEME};
 use crate::tui::app::FocusedArea;
 
@@ -24,6 +26,14 @@ pub enum AddMode {
     ChooseType,
     OfflineNameInput(String),
     ConfirmInvalidOfflineName(String),
+    ElyByNameInput(String),
+    ElyByLookingUp {
+        username: String,
+        result: ElyByLookupResult,
+    },
+    ElyByNotFound {
+        username: String,
+    },
     DeviceCodeWaiting {
         info: DeviceCodeInfo,
         pending: auth::MicrosoftAuth,
@@ -81,12 +91,33 @@ impl AccountState {
                     }
                 }
             }
+        } else if let AddMode::ElyByLookingUp { username, result } = &self.add_mode {
+            let outcome = match result.lock() {
+                Ok(mut slot) => slot.take(),
+                _ => None,
+            };
+            if let Some(outcome) = outcome {
+                let username = username.clone();
+                match outcome {
+                    Ok(account) => add_account(self, account),
+                    Err(ElyByError::NotFound(_)) => {
+                        self.add_mode = AddMode::ElyByNotFound { username };
+                    }
+                    Err(error) => {
+                        tracing::error!("Ely.by lookup failed: {}", error);
+                        crate::feedback::errors::push_message(
+                            tracing::Level::ERROR,
+                            error.to_string(),
+                        );
+                        self.add_mode = AddMode::ElyByNameInput(username);
+                    }
+                }
+            }
         }
     }
 }
 
-fn add_offline_account(state: &mut AccountState, username: &str) {
-    let account = auth::create_offline_account(username);
+fn add_account(state: &mut AccountState, account: auth::Account) {
     if let Err(error) = state.store.add(account) {
         crate::feedback::errors::push_message(tracing::Level::ERROR, error.to_string());
     }
@@ -94,6 +125,10 @@ fn add_offline_account(state: &mut AccountState, username: &str) {
         state.list_state.selected = Some(0);
     }
     state.add_mode = AddMode::None;
+}
+
+fn add_offline_account(state: &mut AccountState, username: &str) {
+    add_account(state, auth::create_offline_account(username));
 }
 
 pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
@@ -112,6 +147,10 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
             }
             KeyCode::Char('o') | KeyCode::Char('2') => {
                 state.add_mode = AddMode::OfflineNameInput(String::new());
+                true
+            }
+            KeyCode::Char('e') | KeyCode::Char('3') => {
+                state.add_mode = AddMode::ElyByNameInput(String::new());
                 true
             }
             KeyCode::Esc => {
@@ -159,6 +198,63 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
             KeyCode::Esc | KeyCode::Char('n' | 'N') => {
                 let username = name.clone();
                 state.add_mode = AddMode::OfflineNameInput(username);
+                true
+            }
+            _ => true,
+        },
+        AddMode::ElyByNameInput(name) => match key_event.code {
+            KeyCode::Enter => {
+                let trimmed = name.trim().to_string();
+                if trimmed.is_empty() {
+                    state.add_mode = AddMode::None;
+                } else {
+                    let result = auth::start_elyby_lookup(trimmed.clone());
+                    state.add_mode = AddMode::ElyByLookingUp {
+                        username: trimmed,
+                        result,
+                    };
+                }
+                true
+            }
+            KeyCode::Char(c) => {
+                let mut new_name = name.clone();
+                new_name.push(c);
+                state.add_mode = AddMode::ElyByNameInput(new_name);
+                true
+            }
+            KeyCode::Backspace => {
+                let mut new_name = name.clone();
+                super::search::backspace(&mut new_name, key_event.modifiers);
+                state.add_mode = AddMode::ElyByNameInput(new_name);
+                true
+            }
+            KeyCode::Esc => {
+                state.add_mode = AddMode::None;
+                true
+            }
+            _ => true,
+        },
+        AddMode::ElyByLookingUp { .. } => match key_event.code {
+            KeyCode::Esc => {
+                state.add_mode = AddMode::None;
+                true
+            }
+            _ => true,
+        },
+        AddMode::ElyByNotFound { username } => match key_event.code {
+            KeyCode::Char('b') => {
+                if let Err(error) = open::that_detached(auth::ELY_BY_REGISTER_URL) {
+                    tracing::error!("Failed to open ely.by registration URL: {}", error);
+                    crate::feedback::errors::push_message(
+                        tracing::Level::ERROR,
+                        format!("Could not open ely.by URL: {error}"),
+                    );
+                }
+                true
+            }
+            KeyCode::Esc => {
+                let username = username.clone();
+                state.add_mode = AddMode::ElyByNameInput(username);
                 true
             }
             _ => true,
@@ -276,6 +372,9 @@ pub fn render(frame: &mut Frame, area: Rect, focused: FocusedArea, state: &mut A
         AddMode::ChooseType => render_choose_popup(frame),
         AddMode::OfflineNameInput(name) => render_offline_popup(frame, name),
         AddMode::ConfirmInvalidOfflineName(name) => render_invalid_offline_name_popup(frame, name),
+        AddMode::ElyByNameInput(name) => render_elyby_input_popup(frame, name),
+        AddMode::ElyByLookingUp { username, .. } => render_elyby_loading_popup(frame, username),
+        AddMode::ElyByNotFound { username } => render_elyby_not_found_popup(frame, username),
         AddMode::DeviceCodeWaiting { info, .. } => render_device_code_popup(frame, info),
         AddMode::None => {}
     }
@@ -330,15 +429,20 @@ fn render_account_list(
             Span::styled(username.clone(), style),
         ];
 
-        if *acc_type == AccountType::Offline {
-            let offline_style = if show_selected {
+        let badge = match acc_type {
+            AccountType::Offline => Some(" (Offline)"),
+            AccountType::ElyBy => Some(" (Ely.by)"),
+            AccountType::Microsoft => None,
+        };
+        if let Some(label) = badge {
+            let badge_style = if show_selected {
                 Style::default()
                     .fg(theme.text())
                     .add_modifier(Modifier::BOLD)
             } else {
                 Style::default().fg(theme.text_dim())
             };
-            spans.push(Span::styled(" (Offline)", offline_style));
+            spans.push(Span::styled(label, badge_style));
         }
 
         let item = ratatui::text::Text::from(Line::from(spans)).style(Style::default().bg(bg));
@@ -359,7 +463,7 @@ fn popup_area(frame: &Frame, width: u16, height: u16) -> Rect {
 fn render_choose_popup(frame: &mut Frame) {
     use super::popups::base::PopupFrame;
     let theme = THEME.as_ref();
-    let area = popup_area(frame, 40, 7);
+    let area = popup_area(frame, 42, 8);
 
     let border_color = theme.text_dim();
     let dim_color = theme.text_dim();
@@ -396,6 +500,18 @@ fn render_choose_popup(frame: &mut Frame) {
                     ),
                     Span::styled("Offline Account", Style::default().fg(text_color)),
                 ]),
+                Line::from(vec![
+                    Span::styled(
+                        " [e] ",
+                        Style::default()
+                            .fg(accent_color)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        "Ely.by Account (Skins Only)",
+                        Style::default().fg(text_color),
+                    ),
+                ]),
             ];
             Paragraph::new(text).render(inner, buf);
         }),
@@ -404,6 +520,14 @@ fn render_choose_popup(frame: &mut Frame) {
 }
 
 fn render_offline_popup(frame: &mut Frame, name: &str) {
+    render_name_input_popup(frame, " Offline Account ", name);
+}
+
+fn render_elyby_input_popup(frame: &mut Frame, name: &str) {
+    render_name_input_popup(frame, " Ely.by Account ", name);
+}
+
+fn render_name_input_popup(frame: &mut Frame, title: &'static str, name: &str) {
     use super::popups::{base::PopupFrame, keybind_line};
     let theme = THEME.as_ref();
     let area = popup_area(frame, 40, 5);
@@ -416,7 +540,7 @@ fn render_offline_popup(frame: &mut Frame, name: &str) {
 
     PopupFrame {
         title: Line::from(Span::styled(
-            " Offline Account ",
+            title,
             Style::default()
                 .fg(border_color)
                 .add_modifier(Modifier::BOLD),
@@ -449,6 +573,88 @@ fn render_offline_popup(frame: &mut Frame, name: &str) {
                 ])
             };
             Paragraph::new(line).render(inner, buf);
+        }),
+    }
+    .render(area, frame.buffer_mut());
+}
+
+fn render_elyby_loading_popup(frame: &mut Frame, username: &str) {
+    use super::popups::{base::PopupFrame, keybind_line};
+    let theme = THEME.as_ref();
+    let area = popup_area(frame, 44, 5);
+    let username = username.to_string();
+
+    let border_color = theme.text_dim();
+    let bg_color = theme.surface();
+    let dim_color = theme.text_dim();
+
+    PopupFrame {
+        title: Line::from(Span::styled(
+            " Ely.by Account ",
+            Style::default()
+                .fg(border_color)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .centered(),
+        border_color,
+        bg: Some(bg_color),
+        keybinds: Some(keybind_line(&[("Esc", " cancel")])),
+        search_line: None,
+        content: Box::new(move |inner, buf| {
+            Paragraph::new(Line::from(Span::styled(
+                format!("Looking up '{username}' on ely.by..."),
+                Style::default().fg(dim_color),
+            )))
+            .render(inner, buf);
+        }),
+    }
+    .render(area, frame.buffer_mut());
+}
+
+fn render_elyby_not_found_popup(frame: &mut Frame, username: &str) {
+    use super::popups::{base::PopupFrame, keybind_line};
+    use ratatui::widgets::Wrap;
+    let theme = THEME.as_ref();
+    let area = popup_area(frame, 50, 7);
+    let username = username.to_string();
+
+    let border_color = theme.warning();
+    let bg_color = theme.surface();
+    let text_color = theme.text();
+    let accent_color = theme.success();
+
+    PopupFrame {
+        title: Line::from(Span::styled(
+            " Account Not Found ",
+            Style::default()
+                .fg(border_color)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .centered(),
+        border_color,
+        bg: Some(bg_color),
+        keybinds: Some(keybind_line(&[("b", " open in browser"), ("Esc", " back")])),
+        search_line: None,
+        content: Box::new(move |inner, buf| {
+            let lines = vec![
+                Line::from(Span::styled(
+                    format!("Account '{username}' was not found or is not registered."),
+                    Style::default().fg(text_color),
+                )),
+                Line::from(""),
+                Line::from(vec![
+                    Span::styled("Register at ", Style::default().fg(text_color)),
+                    Span::styled(
+                        auth::ELY_BY_REGISTER_URL,
+                        Style::default()
+                            .fg(accent_color)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                ]),
+            ];
+            Paragraph::new(lines)
+                .wrap(Wrap { trim: true })
+                .render(inner, buf);
         }),
     }
     .render(area, frame.buffer_mut());
