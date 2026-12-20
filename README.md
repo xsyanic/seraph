@@ -2,7 +2,9 @@
 
 # seraph
 
-> Enhanced fork of [rmcl](https://github.com/objz/rmcl) - mostly for my own personal use.
+> Fork of [rmcl](https://github.com/objz/rmcl) - mostly for my own personal use.
+> 
+> Rust based Minecraft CLI/TUI launcher
 
 [![Contributors][contributors-shield]][contributors-url]
 [![Forks][forks-shield]][forks-url]
@@ -10,11 +12,9 @@
 [![Issues][issues-shield]][issues-url]
 [![GPL-3.0 License][license-shield]][license-url]
 
-Rust based Minecraft CLI/TUI launcher
-
-![screenshot](assets/screenshot.png)
-
-![modpage](assets/modpage.png)
+| Screenshot | Mod Page |
+|:---:|:---:|
+| ![screenshot](assets/screenshot.png) | ![modpage](assets/modpage.png) |
 
 [Report Bug](https://github.com/xsyanic/seraph/issues) · [Request Feature](https://github.com/xsyanic/seraph/issues)
 
@@ -24,9 +24,9 @@ Rust based Minecraft CLI/TUI launcher
 
 ## about
 
-we all love TUIs. and we all know the official Minecraft launcher is not exactly a joy to use (performance wise; no hatespeech here). so here's rmcl, a fully featured Minecraft launcher that lives in your terminal. written in Rust.
+we all know Minecraft launchers is not exactly a joy to use (performance wise). so here's seraph, a fully featured Minecraft launcher that lives in your terminal. written in Rust.
 
-it does everything you'd expect from a launcher.
+and it does everything you'd expect from a launcher.
 
 ![showcase](assets/showcase.gif)
 
@@ -83,18 +83,8 @@ Choose a new output path outside the game folder. For standalone folders, use
 `--directory` instead of an instance name; see `rmcl export --help` for options.
 
 ## authentication
-
-rmcl uses its own Microsoft client ID for Minecraft account authentication.
-
+seraph uses rmcl's Microsoft client ID for Minecraft account authentication (will change in future)
 Authentication is performed through Microsoft’s official services.
-
-## CurseForge API
-
-Git, source, and Cargo builds use rmcl's dedicated API key unless `CURSEFORGE_API_KEY` is set at compile time. An empty or whitespace-only override disables CurseForge.
-Use of the API is subject to the [CurseForge 3rd Party API Terms and Conditions](https://support.curseforge.com/en/support/solutions/articles/9000207405-curse-forge-3rd-party-api-terms-and-conditions).
-Keys supplied for rmcl are for rmcl builds only. Forks, rebranded applications,
-and unrelated projects must use their own key. Keys included in source or compiled
-binaries are extractable; do not publish a private key.
 
 ---
 
@@ -106,9 +96,9 @@ settings, accounts, instances, and cached game metadata.
 
 | what | Linux | macOS | Windows |
 |---|---|---|---|
-| config (`config.toml`, `theme.toml`, `accounts.json`) | `~/.config/rmcl/` | `~/Library/Application Support/rmcl/` | `%APPDATA%\rmcl\` |
-| instances | `~/.local/share/rmcl/instances/` | `~/Library/Application Support/rmcl/instances/` | `%APPDATA%\rmcl\instances\` |
-| metadata (versions, libraries, assets, loader profiles) | `~/.local/share/rmcl/meta/` | `~/Library/Application Support/rmcl/meta/` | `%APPDATA%\rmcl\meta\` |
+| config (`config.toml`, `theme.toml`, `accounts.json`) | `~/.config/.seraph/` | `~/Library/Application Support/.seraph/` | `%APPDATA%\.seraph\` |
+| instances | `~/.local/share/.seraph/instances/` | `~/Library/Application Support/.seraph/instances/` | `%APPDATA%\.seraph\instances\` |
+| metadata (versions, libraries, assets, loader profiles) | `~/.local/share/.seraph/meta/` | `~/Library/Application Support/.seraph/meta/` | `%APPDATA%\.seraph\meta\` |
 
 These are default locations. On Linux, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and
 `XDG_CACHE_HOME` override the corresponding base directories. Instance and metadata
@@ -163,21 +153,15 @@ launcher logs are per-session and contain rmcl's own output. instance launch log
 
 ## performance
 
-the following measurements were taken from a release build on a Linux development system. they are intended as a practical reference, since terminal, window size, content count, and hardware all affect the result.
+the following memory measurements were taken from a release build in a windows 10 ltsc machine.
 
-### idle instance list
+| ⭐ Windows Terminal (Recommended) | Windows CMD |
+|:---:|:---:|
+| ![](/assets/memorytest-windows-terminal.png) | ![](/assets/memorytest-windows-cmd.png) |
+| Uses around/less than **30 MB RAM**. Recommended for its image preview support, allowing mod icons and images to display properly. [Download Windows terminal](https://apps.microsoft.com/detail/9n0dx20hk701) and [set it as your default terminal](https://devblogs.microsoft.com/commandline/windows-terminal-as-your-default-command-line-experience/) for it. | Uses around/less than **20 MB RAM**. However, CMD does not support image previews and may occasionally freeze when running TUI applications. |
 
-over a `60` second sample, the instance list used `497.81 ms` of CPU time. that is about `0.83%` of one CPU core. resident memory was `15.1 MiB`.
 
-### idle mods list
 
-with a populated mods list and its icons loaded, a `60` second sample used `664.77 ms` of CPU time. that is about `1.11%` of one CPU core. resident memory was `67.2 MiB`, with a peak of `69.9 MiB`.
-
-### scrolling mods list
-
-continuously scrolling through the populated mods list used `1000.02 ms` of CPU time over 30 seconds. that is about `3.33%` of one CPU core.
-
-In comparison, the Modrinth AppImage used approximately `14-30%` of a CPU core and about `327 Mib` of memory while browsing the mod list.
 
 ---
 
