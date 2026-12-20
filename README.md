@@ -2,37 +2,53 @@
 
 # seraph
 
-> Fork of [rmcl](https://github.com/objz/rmcl) - mostly for my own personal use.
-> 
-> Rust based Minecraft CLI/TUI launcher
+**A fast, fully featured Minecraft launcher that lives in your terminal.**
 
+Written in Rust. Fork of [rmcl](https://github.com/objz/rmcl), mostly for personal use.
+
+[![GitHub release][release-shield]][release-url]
 [![Contributors][contributors-shield]][contributors-url]
 [![Forks][forks-shield]][forks-url]
 [![Stargazers][stars-shield]][stars-url]
 [![Issues][issues-shield]][issues-url]
 [![GPL-3.0 License][license-shield]][license-url]
 
-| Screenshot | Mod Page |
+<img src="assets/showcase.gif" alt="seraph showcase" width="600">
+
+| Instances | Mod browser |
 |:---:|:---:|
 | ![screenshot](assets/screenshot.png) | ![modpage](assets/modpage.png) |
 
-[Report Bug](https://github.com/xsyanic/seraph/issues) · [Request Feature](https://github.com/xsyanic/seraph/issues)
+[Report a bug](https://github.com/xsyanic/seraph/issues) · [Request a feature](https://github.com/xsyanic/seraph/issues)
 
 </div>
 
----
+## why seraph
 
-## about
+Most Minecraft launchers are heavy for what they do. seraph is a complete launcher that runs in your terminal and stays light on memory, without giving up the features you'd expect: instance management, mod and modpack browsing, multiple accounts, and import/export.
 
-we all know Minecraft launchers is not exactly a joy to use (performance wise). so here's seraph, a fully featured Minecraft launcher that lives in your terminal. written in Rust.
+## Performance
 
-and it does everything you'd expect from a launcher.
+Memory measurements were taken from a release build on a Windows 10 LTSC machine.
 
-![showcase](assets/showcase.gif)
+| ⭐ Windows Terminal (recommended) | Windows CMD |
+|:---:|:---:|
+| ![](/assets/memorytest-windows-terminal.png) | ![](/assets/memorytest-windows-cmd.png) |
+| About **30 MB RAM** or less. Supports image previews, so mod icons and images display properly. [Download Windows Terminal](https://apps.microsoft.com/detail/9n0dx20hk701) and [set it as your default terminal](https://devblogs.microsoft.com/commandline/windows-terminal-as-your-default-command-line-experience/). | About **20 MB RAM** or less. No image preview support, and it may occasionally freeze when running TUI applications. |
 
 ## features
-| Mod Loader | Supported |
-|------------|-----------|
+
+- **Instances** for Vanilla and every major mod loader (see below)
+- **Mod and modpack browsing** on Modrinth and CurseForge
+- **Modpack import** from Modrinth, CurseForge, and MultiMC/Prism archives (including GTNH packs in that format)
+- **Modpack export** to CurseForge, Modrinth, or MultiMC/Prism formats, from the TUI or CLI
+- **Multiple accounts**: Microsoft, offline & ely.by (skins only; auth won't work for ely.by)
+- **Live content management**: install, update, remove, or toggle content while a game is running
+- **Themes**: 10 built-in themes plus custom TOML themes
+- **Image previews** for mod icons and screenshots in supported terminals
+
+| Mod loader | Supported |
+|------------|:---------:|
 | Vanilla    | ✅ |
 | Fabric     | ✅ |
 | Forge      | ✅ |
@@ -41,78 +57,90 @@ and it does everything you'd expect from a launcher.
 | LiteLoader | ❌ |
 | Rift       | ❌ |
 
+## importing modpacks
 
-### modpacks and accounts
-
-Browse Modrinth and CurseForge modpacks or import Modrinth, CurseForge, and MultiMC/Prism archives (including GTNH packs in that format). Direct imports accept a local archive, Modrinth URL, or Modrinth project slug. CurseForge requires a build-time [API key](#curseforge-api). Multiple Microsoft accounts and offline accounts are supported.
-
----
+Direct imports accept a local archive, a Modrinth URL, or a Modrinth project slug. Importing from CurseForge requires a build-time [API key](#curseforge-api-key).
 
 ## installation
 
-[![GitHub release](https://img.shields.io/github/v/release/xsyanic/seraph?style=for-the-badge&logo=github)](https://github.com/xsyanic/seraph/releases)
+### prebuilt binaries
 
----
+Download the latest build for your platform from the [releases page](https://github.com/xsyanic/seraph/releases).
+
+### build from source
+
+Requires a recent stable [Rust toolchain](https://rustup.rs).
+
+```sh
+git clone https://github.com/xsyanic/seraph.git
+cd seraph
+cargo build --release
+```
+
+The binary is written to `target/release/seraph`.
+
+### curseForge API key
+
+CurseForge support needs an API key provided at build time.
+
+<!-- TODO: document how the key is supplied (env var name or file) -->
+
+## quick start
+
+```sh
+seraph                      # launch the TUI
+seraph export --help        # list CLI export options
+```
+
+Add an account in the **Accounts** panel, create or import an instance in **Instances**, then browse and install content from the **Content** panel.
 
 ## navigation
 
-Use `Ctrl` + arrow keys to move between the Instances, Content, Accounts,
-Settings, and Overview panels. In Content, use plain `Left` / `Right` or `h` / `l`
-to switch tabs, and `Tab` to switch between installed content and discovery.
+| Action | Keys |
+|---|---|
+| Move between Instances, Content, Accounts, Settings, and Overview panels | `Ctrl` + arrow keys |
+| Switch tabs in Content | `Left` / `Right` or `h` / `l` |
+| Toggle installed content and discovery in Content | `Tab` |
 
-Content can be installed, updated, removed, or enabled/disabled while a game is
-running. Mods normally apply on the next launch; packs and configs may reload
-live, and the operating system can still reject changes to open files. Instance
-deletion, renaming, world deletion/renaming, runtime changes, and whole-modpack replacement require stopping it.
+### changing things while a game is running
+
+Content can be installed, updated, removed, or enabled/disabled while a game is running. Mods normally apply on the next launch, while packs and configs may reload live. The operating system can still reject changes to files that are open.
+
+These actions require stopping the game first: instance deletion or renaming, world deletion or renaming, runtime changes, and whole-modpack replacement.
 
 ## exporting modpacks
 
-Export modpacks from the TUI or CLI as CurseForge (`curseforge`, the default),
-Modrinth (`mrpack`) or MultiMC/Prism (`mmc`) archives.
+Export from the TUI or the CLI as CurseForge (`curseforge`, the default), Modrinth (`mrpack`), or MultiMC/Prism (`mmc`) archives.
 
 ```sh
-rmcl export "My Instance" --format curseforge --output pack.zip
+seraph export "My Instance" --format curseforge --output pack.zip
 ```
 
-Worlds, logs and personal settings are excluded by default. Add files with
-repeatable `--include` options. CurseForge and Modrinth reference matching downloads;
-`--bundle-unmatched` allows copying unmatched content after you check redistribution
-permissions. MultiMC/Prism bundles files and works offline.
+- Worlds, logs, and personal settings are excluded by default. Add files with the repeatable `--include` option.
+- CurseForge and Modrinth exports reference matching downloads. `--bundle-unmatched` copies unmatched content into the pack, so check redistribution permissions first.
+- MultiMC/Prism exports bundle files and work offline.
+- Choose an output path outside the game folder.
+- For standalone folders, use `--directory` instead of an instance name.
 
-Choose a new output path outside the game folder. For standalone folders, use
-`--directory` instead of an instance name; see `rmcl export --help` for options.
+Run `seraph export --help` for all options.
 
-## authentication
-seraph uses rmcl's Microsoft client ID for Minecraft account authentication (will change in future)
-Authentication is performed through Microsoft’s official services.
+## configuration
 
----
+### locations
 
-## where things live
-
-### config & data
-
-settings, accounts, instances, and cached game metadata.
-
-| what | Linux | macOS | Windows |
+| What | Linux | macOS | Windows |
 |---|---|---|---|
-| config (`config.toml`, `theme.toml`, `accounts.json`) | `~/.config/.seraph/` | `~/Library/Application Support/.seraph/` | `%APPDATA%\.seraph\` |
-| instances | `~/.local/share/.seraph/instances/` | `~/Library/Application Support/.seraph/instances/` | `%APPDATA%\.seraph\instances\` |
-| metadata (versions, libraries, assets, loader profiles) | `~/.local/share/.seraph/meta/` | `~/Library/Application Support/.seraph/meta/` | `%APPDATA%\.seraph\meta\` |
+| Config (`config.toml`, `theme.toml`, `accounts.json`) | `~/.config/.seraph/` | `~/Library/Application Support/.seraph/` | `%APPDATA%\.seraph\` |
+| Instances | `~/.local/share/.seraph/instances/` | `~/Library/Application Support/.seraph/instances/` | `%APPDATA%\.seraph\instances\` |
+| Metadata (versions, libraries, assets, loader profiles) | `~/.local/share/.seraph/meta/` | `~/Library/Application Support/.seraph/meta/` | `%APPDATA%\.seraph\meta\` |
+| Launcher logs | `~/.cache/.seraph/` | `~/Library/Caches/.seraph/` | `%LOCALAPPDATA%\.seraph\` |
+| Instance launch logs | `<instances>/<name>/minecraft/logs/launches/` | same | same |
 
-These are default locations. On Linux, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and
-`XDG_CACHE_HOME` override the corresponding base directories. Instance and metadata
-paths can also be changed in `config.toml`.
+These are the defaults. On Linux, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, and `XDG_CACHE_HOME` override the corresponding base directories. Instance and metadata paths can also be changed in `config.toml`.
 
-each instance has an `instance.json` for its config and a `minecraft/` directory with the actual game files.
+Each instance has an `instance.json` for its config and a `minecraft/` directory with the game files. Launcher logs are per-session and contain seraph's own output; launch logs capture game stdout/stderr per launch.
 
-Launcher settings saved through the TUI apply immediately, except changes to
-`instances_dir`, `meta_dir`, and `image_protocol`, which require a restart.
-Settings files opened through rmcl's editor shortcut are reloaded after saves;
-otherwise, restart rmcl after editing `config.toml` externally. When neither global nor instance
-`java_path` is set, rmcl selects Java automatically. Global JVM arguments and
-environment variables are applied before per-instance values. Instances can
-explicitly inherit the launcher window mode and resolution defaults.
+### `config.toml`
 
 ```toml
 [general]
@@ -137,41 +165,22 @@ preferred_provider_only = false
 ask_on_provider_conflict = true
 ```
 
-Use `hidden_shortcut_hints = ["main"]` to keep only popup guides,
-`["all"]` to hide every guide, or list individual areas to hide them selectively.
+### "good to know"
 
-### logs
-
-launcher logs are per-session and contain rmcl's own output. instance launch logs capture game stdout/stderr per launch.
-
-| what | Linux | macOS | Windows |
-|---|---|---|---|
-| launcher logs | `~/.cache/rmcl/` | `~/Library/Caches/rmcl/` | `%LOCALAPPDATA%\rmcl\` |
-| instance launch logs | `<instances>/<name>/minecraft/logs/launches/` | same | same |
-
----
-
-## performance
-
-the following memory measurements were taken from a release build in a windows 10 ltsc machine.
-
-| ⭐ Windows Terminal (Recommended) | Windows CMD |
-|:---:|:---:|
-| ![](/assets/memorytest-windows-terminal.png) | ![](/assets/memorytest-windows-cmd.png) |
-| Uses around/less than **30 MB RAM**. Recommended for its image preview support, allowing mod icons and images to display properly. [Download Windows terminal](https://apps.microsoft.com/detail/9n0dx20hk701) and [set it as your default terminal](https://devblogs.microsoft.com/commandline/windows-terminal-as-your-default-command-line-experience/) for it. | Uses around/less than **20 MB RAM**. However, CMD does not support image previews and may occasionally freeze when running TUI applications. |
-
-
-
-
----
+- Settings saved through the TUI apply immediately, except `instances_dir`, `meta_dir`, and `image_protocol`, which need a restart.
+- Files opened through seraph's editor shortcut reload after saving. If you edit `config.toml` externally, restart seraph.
+- If neither the global nor the instance `java_path` is set, seraph selects Java automatically.
+- Global JVM arguments and environment variables apply before per-instance values.
+- Instances can inherit the launcher's window mode and resolution defaults.
+- `hidden_shortcut_hints = ["main"]` keeps only popup guides, `["all"]` hides every guide, and individual areas can be listed to hide them selectively.
 
 ## themes
 
-rmcl ships with 10 built-in themes:
+seraph ships with rmcl's 10 built-in themes:
 
 `catppuccin` · `dracula` · `nord` · `gruvbox` · `one-dark` · `solarized` · `tailwind` · `tokyo-night` · `rose-pine` · `terminal`
 
-pick one in `~/.config/rmcl/theme.toml`:
+Pick one in `theme.toml` (in your config directory):
 
 ```toml
 theme = "gruvbox"
@@ -180,10 +189,10 @@ border_style = "rounded"   # rounded | plain | double | thick
 
 ### custom themes
 
-drop a TOML file in `~/.config/rmcl/theme/` and reference it by name, or point `theme` at an absolute path. keys are flat and top level, don't nest them under `[theme]`. only `name`, `id` and `accent` are required, the rest falls back to a default:
+Drop a TOML file in the `theme/` folder of your config directory and reference it by name, or point `theme` at an absolute path. Keys are flat and top level (don't nest them under `[theme]`). Only `name`, `id`, and `accent` are required; everything else falls back to a default.
 
 ```toml
-# ~/.config/rmcl/theme/my-theme.toml
+# <config dir>/theme/my-theme.toml
 name = "My Theme"
 id = "my-theme"
 
@@ -204,34 +213,35 @@ surface = "#313244"
 background = "#1e1e2e"
 ```
 
-then set `theme = "my-theme"` in `theme.toml`.
+Then set `theme = "my-theme"` in `theme.toml`.
 
-colors accept `"#f97316"`, ANSI names (`"Red"`, `"LightBlue"`), `{ Rgb = [r, g, b] }` or `{ Indexed = n }`.
+Colors accept `"#f97316"`, ANSI names (`"Red"`, `"LightBlue"`), `{ Rgb = [r, g, b] }`, or `{ Indexed = n }`.
 
-note that `[custom]` in `theme.toml` overrides colors of the selected theme, whether built-in or loaded from a file; it doesn't define a standalone theme. `border_style` belongs at the top level of `theme.toml`, not in a custom theme file.
+> **Note:** `[custom]` in `theme.toml` overrides colors of the selected theme, built-in or loaded from a file. It does not define a standalone theme. `border_style` belongs at the top level of `theme.toml`, not in a custom theme file.
 
----
+## authentication
+
+seraph currently uses rmcl's Microsoft client ID for Minecraft account authentication (this will change in the future). Sign-in is performed through Microsoft's official services.
 
 ## contributing
 
-contributions are welcome. fork it, branch it, PR it. see [CONTRIBUTING.md](CONTRIBUTING.md)
-
----
+Contributions are welcome. Fork the repo, create a branch, and open a pull request. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## license
+
 Copyright (C) 2026 xsyanic, Constantin Bauer
 
-This project is licensed under the GNU General Public License v3.0. see [LICENSE](LICENSE).
+Licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
 
----
-
-[contributors-shield]: https://img.shields.io/github/contributors/xsyanic/seraph.svg?style=for-the-badge
+[contributors-shield]: https://img.shields.io/github/contributors/xsyanic/seraph?style=flat
 [contributors-url]: https://github.com/xsyanic/seraph/graphs/contributors
-[forks-shield]: https://img.shields.io/github/forks/xsyanic/seraph.svg?style=for-the-badge
+[forks-shield]: https://img.shields.io/github/forks/xsyanic/seraph?style=flat
 [forks-url]: https://github.com/xsyanic/seraph/network/members
-[stars-shield]: https://img.shields.io/github/stars/xsyanic/seraph.svg?style=for-the-badge
+[stars-shield]: https://img.shields.io/github/stars/xsyanic/seraph?style=flat
 [stars-url]: https://github.com/xsyanic/seraph/stargazers
-[issues-shield]: https://img.shields.io/github/issues/xsyanic/seraph.svg?style=for-the-badge
+[issues-shield]: https://img.shields.io/github/issues/xsyanic/seraph?style=flat
 [issues-url]: https://github.com/xsyanic/seraph/issues
-[license-shield]: https://img.shields.io/github/license/xsyanic/seraph.svg?style=for-the-badge
+[license-shield]: https://img.shields.io/github/license/xsyanic/seraph?style=flat
 [license-url]: https://github.com/xsyanic/seraph/blob/master/LICENSE
+[release-shield]: https://img.shields.io/github/v/release/xsyanic/seraph?style=flat&logo=github
+[release-url]: https://github.com/xsyanic/seraph/releases
