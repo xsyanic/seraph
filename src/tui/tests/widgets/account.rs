@@ -119,3 +119,56 @@ fn device_code_popup_shows_browser_and_cancel_keybinds() {
     assert!(screen.contains("Esc"));
     assert!(screen.contains("cancel"));
 }
+
+#[test]
+fn invalid_offline_username_prompts_before_adding() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut state = AccountState {
+        store: AccountStore::empty_for_test(temp.path().join("accounts.json")),
+        list_state: Default::default(),
+        add_mode: AddMode::OfflineNameInput("bad name!".to_owned()),
+    };
+
+    assert!(handle_key(&key(KeyCode::Enter), &mut state));
+    assert!(matches!(
+        &state.add_mode,
+        AddMode::ConfirmInvalidOfflineName(name) if name == "bad name!"
+    ));
+    assert!(state.store.accounts.is_empty());
+
+    let mut terminal = Terminal::new(TestBackend::new(60, 14)).unwrap();
+    terminal
+        .draw(|frame| render(frame, frame.area(), FocusedArea::Account, &mut state))
+        .unwrap();
+    let screen = terminal.backend().to_string();
+    assert!(screen.contains("invalid"));
+    assert!(screen.contains("servers"));
+    assert!(screen.contains("continue"));
+    assert!(screen.contains("edit"));
+
+    // Declining returns to editing without adding the account.
+    assert!(handle_key(&key(KeyCode::Esc), &mut state));
+    assert!(matches!(
+        &state.add_mode,
+        AddMode::OfflineNameInput(name) if name == "bad name!"
+    ));
+    assert!(state.store.accounts.is_empty());
+
+    // Confirming adds the account anyway.
+    assert!(handle_key(&key(KeyCode::Enter), &mut state));
+    assert!(handle_key(&key(KeyCode::Enter), &mut state));
+    assert!(matches!(state.add_mode, AddMode::None));
+    assert_eq!(state.store.accounts.len(), 1);
+    assert_eq!(state.store.accounts[0].username, "bad name!");
+}
+
+#[test]
+fn minecraft_username_validation_checks_length_and_characters() {
+    assert!(auth::is_valid_minecraft_username("Steve"));
+    assert!(auth::is_valid_minecraft_username("abc"));
+    assert!(auth::is_valid_minecraft_username("A_b1234567890123"));
+    assert!(!auth::is_valid_minecraft_username("ab"));
+    assert!(!auth::is_valid_minecraft_username("A_b12345678901234"));
+    assert!(!auth::is_valid_minecraft_username("bad name"));
+    assert!(!auth::is_valid_minecraft_username("steve!"));
+}

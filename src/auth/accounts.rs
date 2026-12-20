@@ -229,6 +229,13 @@ pub fn offline_uuid(username: &str) -> String {
     )
 }
 
+pub fn is_valid_minecraft_username(username: &str) -> bool {
+    (3..=16).contains(&username.len())
+        && username
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
 pub fn create_offline_account(username: &str) -> Account {
     Account {
         uuid: offline_uuid(username),

@@ -6,6 +6,6 @@ mod oauth;
 
 pub use accounts::{
     Account, AccountStore, AccountType, AuthResult, account_store_path, create_offline_account,
-    offline_uuid,
+    is_valid_minecraft_username, offline_uuid,
 };
 pub use oauth::{DeviceCodeInfo, MicrosoftAuth, refresh_and_get_token, start_microsoft_auth};

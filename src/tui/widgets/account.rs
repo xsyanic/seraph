@@ -23,6 +23,7 @@ pub enum AddMode {
     None,
     ChooseType,
     OfflineNameInput(String),
+    ConfirmInvalidOfflineName(String),
     DeviceCodeWaiting {
         info: DeviceCodeInfo,
         pending: auth::MicrosoftAuth,
@@ -84,6 +85,17 @@ impl AccountState {
     }
 }
 
+fn add_offline_account(state: &mut AccountState, username: &str) {
+    let account = auth::create_offline_account(username);
+    if let Err(error) = state.store.add(account) {
+        crate::feedback::errors::push_message(tracing::Level::ERROR, error.to_string());
+    }
+    if state.list_state.selected.is_none() && !state.store.accounts.is_empty() {
+        state.list_state.selected = Some(0);
+    }
+    state.add_mode = AddMode::None;
+}
+
 pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
     match &state.add_mode {
         AddMode::ChooseType => match key_event.code {
@@ -111,22 +123,12 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
         AddMode::OfflineNameInput(name) => match key_event.code {
             KeyCode::Enter => {
                 let trimmed = name.trim().to_string();
-                if !trimmed.is_empty() {
-                    if true {
-                        let account = auth::create_offline_account(&trimmed);
-                        if let Err(error) = state.store.add(account) {
-                            crate::feedback::errors::push_message(
-                                tracing::Level::ERROR,
-                                error.to_string(),
-                            );
-                        }
-                        if state.list_state.selected.is_none() && !state.store.accounts.is_empty() {
-                            state.list_state.selected = Some(0);
-                        }
-                        state.add_mode = AddMode::None;
-                    }
-                } else {
+                if trimmed.is_empty() {
                     state.add_mode = AddMode::None;
+                } else if auth::is_valid_minecraft_username(&trimmed) {
+                    add_offline_account(state, &trimmed);
+                } else {
+                    state.add_mode = AddMode::ConfirmInvalidOfflineName(trimmed);
                 }
                 true
             }
@@ -144,6 +146,19 @@ pub fn handle_key(key_event: &KeyEvent, state: &mut AccountState) -> bool {
             }
             KeyCode::Esc => {
                 state.add_mode = AddMode::None;
+                true
+            }
+            _ => true,
+        },
+        AddMode::ConfirmInvalidOfflineName(name) => match key_event.code {
+            KeyCode::Enter | KeyCode::Char('y' | 'Y') => {
+                let username = name.clone();
+                add_offline_account(state, &username);
+                true
+            }
+            KeyCode::Esc | KeyCode::Char('n' | 'N') => {
+                let username = name.clone();
+                state.add_mode = AddMode::OfflineNameInput(username);
                 true
             }
             _ => true,
@@ -260,6 +275,7 @@ pub fn render(frame: &mut Frame, area: Rect, focused: FocusedArea, state: &mut A
     match &state.add_mode {
         AddMode::ChooseType => render_choose_popup(frame),
         AddMode::OfflineNameInput(name) => render_offline_popup(frame, name),
+        AddMode::ConfirmInvalidOfflineName(name) => render_invalid_offline_name_popup(frame, name),
         AddMode::DeviceCodeWaiting { info, .. } => render_device_code_popup(frame, info),
         AddMode::None => {}
     }
@@ -433,6 +449,58 @@ fn render_offline_popup(frame: &mut Frame, name: &str) {
                 ])
             };
             Paragraph::new(line).render(inner, buf);
+        }),
+    }
+    .render(area, frame.buffer_mut());
+}
+
+fn render_invalid_offline_name_popup(frame: &mut Frame, name: &str) {
+    use super::popups::{base::PopupFrame, keybind_line};
+    use ratatui::widgets::Wrap;
+    let theme = THEME.as_ref();
+    let area = popup_area(frame, 48, 8);
+    let name = name.to_string();
+
+    let border_color = theme.warning();
+    let bg_color = theme.surface();
+    let text_color = theme.text();
+    let dim_color = theme.text_dim();
+
+    PopupFrame {
+        title: Line::from(Span::styled(
+            " Invalid Username ",
+            Style::default()
+                .fg(border_color)
+                .add_modifier(Modifier::BOLD),
+        ))
+        .centered(),
+        border_color,
+        bg: Some(bg_color),
+        keybinds: Some(keybind_line(&[("Esc", " edit"), ("Enter", " continue")])),
+        search_line: None,
+        content: Box::new(move |inner, buf| {
+            let lines = vec![
+                Line::from(Span::styled(
+                    "This username appears to be invalid and you might not be able to join servers.",
+                    Style::default().fg(text_color),
+                )),
+                Line::from(""),
+                Line::from(Span::styled(
+                    "Valid names are 3-16 chars (A-Z, a-z, 0-9, _).",
+                    Style::default().fg(dim_color),
+                )),
+                Line::from(vec![
+                    Span::styled("Continue adding ", Style::default().fg(text_color)),
+                    Span::styled(
+                        format!("'{name}'"),
+                        Style::default().fg(text_color).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled("?", Style::default().fg(text_color)),
+                ]),
+            ];
+            Paragraph::new(lines)
+                .wrap(Wrap { trim: true })
+                .render(inner, buf);
         }),
     }
     .render(area, frame.buffer_mut());
