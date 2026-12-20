@@ -483,7 +483,8 @@ fn second_instance_uses_profile_options_saved_by_first_instance() {
         "changed-in-main"
     );
     assert_eq!(
-        std::fs::read_to_string(second_instance.join(".seraph/content/config/options.txt")).unwrap(),
+        std::fs::read_to_string(second_instance.join(".seraph/content/config/options.txt"))
+            .unwrap(),
         "second-local"
     );
 }

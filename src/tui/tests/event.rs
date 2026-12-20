@@ -368,6 +368,7 @@ fn update_badges_stream_while_the_content_index_is_still_being_saved() {
     let manifest = ui.app.content_manifest.as_ref().unwrap().1.clone();
     ui.app.content_update_check_pending = false;
     let (started, mut requests) = tokio::sync::mpsc::unbounded_channel();
+    let all_versions = versions.clone();
     let registry = Arc::new(
         crate::instance::content::dependencies::tests::controlled_update_registry(
             versions,
@@ -514,9 +515,36 @@ fn update_badges_stream_while_the_content_index_is_still_being_saved() {
     ui.app.drain_content_reconciliation();
     assert!(ui.app.content_update_check_ready());
     let previous = ui.app.content_update_snapshot.as_ref().unwrap().1.clone();
-    assert!(start_check(&changed, Some(previous)));
-    wait_for_requests();
-    pauses["bravo"].add_permits(1);
+    let pauses_changed: HashMap<String, Arc<tokio::sync::Semaphore>> = ["alpha", "bravo"]
+        .into_iter()
+        .map(|name| (name.to_owned(), Arc::new(tokio::sync::Semaphore::new(0))))
+        .collect();
+    let (started_changed, mut requests_changed) = tokio::sync::mpsc::unbounded_channel();
+    let registry_changed = Arc::new(
+        crate::instance::content::dependencies::tests::controlled_update_registry(
+            all_versions,
+            started_changed,
+            pauses_changed.clone(),
+        ),
+    );
+    assert!(updates::spawn_with_registry(
+        instance.clone(),
+        changed.clone(),
+        paths.content_updates(),
+        priority.clone(),
+        Some(previous),
+        registry_changed,
+    ));
+    runtime.block_on(async {
+        for _ in 0..2 {
+            tokio::time::timeout(Duration::from_secs(5), requests_changed.recv())
+                .await
+                .unwrap()
+                .unwrap();
+        }
+    });
+    // Use isolated semaphores so an aborted check's in-flight waiter cannot steal bravo's permit.
+    pauses_changed["bravo"].add_permits(1);
     wait_for(|| !updates::PENDING_UPDATE_SNAPSHOTS.lock().unwrap().is_empty());
     ui.app.drain_content_update_snapshots();
     assert_eq!(
@@ -538,7 +566,7 @@ fn update_badges_stream_while_the_content_index_is_still_being_saved() {
             .checked_at,
         0
     );
-    pauses["alpha"].add_permits(1);
+    pauses_changed["alpha"].add_permits(1);
     wait_for(|| !updates::is_running(&instance, &changed, &paths.content_updates()));
     ui.app.drain_content_update_snapshots();
     assert!(

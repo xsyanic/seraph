@@ -490,7 +490,11 @@ fn split_instance_directories_merge_without_losing_worlds_or_local_settings() {
         b"options",
     )
     .unwrap();
-    fs::write(instance.join(".seraph/content/config/options.txt"), b"options").unwrap();
+    fs::write(
+        instance.join(".seraph/content/config/options.txt"),
+        b"options",
+    )
+    .unwrap();
 
     let backup = run(&instances, &meta, &temp.path().join("config.toml"), |_| {}).unwrap();
 
