@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Constantin Bauer
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+#[cfg(any(windows, test))]
+use std::path::PathBuf;
 
 use crate::config::settings::{CpuPriority, GpuMode};
 
@@ -17,7 +20,7 @@ fn strip_extended_length_prefix(path: PathBuf) -> PathBuf {
     }
 }
 
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 pub(crate) fn normalize_executable_path(java_path: &str) -> PathBuf {
     let candidate = Path::new(java_path);
     let resolved = if candidate.is_absolute() {

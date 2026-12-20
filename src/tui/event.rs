@@ -1488,7 +1488,7 @@ fn strip_dir_prefix(path: &std::path::Path, dir: &std::path::Path) -> Option<std
                 return None;
             }
         }
-        return Some(path_components.as_path().to_path_buf());
+        Some(path_components.as_path().to_path_buf())
     }
     #[cfg(not(windows))]
     None
