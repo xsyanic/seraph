@@ -22,13 +22,13 @@ use crate::{
     },
     instance::models::{memory_kib, normalize_memory_value, parse_resolution},
     tui::widgets::popups::settings_controls::{
-        DisplayResolution, JavaChoice, JavaPicker, ResolutionChoice, ResolutionPickerAction,
-        SettingsPicker, SettingsPickerAction, SettingsPickerOption, adjust_memory, auto_label,
-        default_label, default_resolution, display_resolutions, environment_labels,
-        handle_resolution_picker_key, handle_text_area_input, is_default_resolution,
-        parse_environment, render_memory_gauge, render_settings_picker, resolution_choices,
-        resolution_items, settings_text_area, tagged_row_count, tagged_value_lines,
-        toggle_window_mode, window_mode_title,
+        DisplayResolution, JavaChoice, JavaPicker, JavaPickerAction, ResolutionChoice,
+        ResolutionPickerAction, SettingsPicker, SettingsPickerAction, SettingsPickerOption,
+        adjust_memory, auto_label, default_label, default_resolution, display_resolutions,
+        environment_labels, handle_resolution_picker_key, handle_text_area_input,
+        is_default_resolution, parse_environment, render_memory_gauge, render_settings_picker,
+        resolution_choices, resolution_items, settings_text_area, tagged_row_count,
+        tagged_value_lines, toggle_window_mode, window_mode_title,
     },
     tui::widgets::status_badge,
 };
@@ -105,9 +105,8 @@ impl State {
             tracing::warn!("Failed to load persisted launcher settings: {error}");
             runtime_config.clone()
         });
-        let java_cache =
-            crate::storage::MetadataPaths::new(runtime_config.paths.resolve_meta_dir())
-                .java_installations();
+        let meta_dir = runtime_config.paths.resolve_meta_dir();
+        let java_cache = crate::storage::MetadataPaths::new(&meta_dir).java_installations();
         let cwd = std::env::current_dir().unwrap_or_default();
         let environment = crate::instance::java::merge_environment(
             &config.defaults.environment,
@@ -115,6 +114,7 @@ impl State {
         );
         let detected = crate::instance::java::resolve_java_path_in(None, &cwd, &environment);
         let mut java_picker = JavaPicker::with_cache(detected, Some(java_cache), cwd, environment);
+        java_picker.set_meta_dir(meta_dir);
         java_picker.set_current(config.paths.java_path.as_deref());
         Self {
             config,
@@ -768,21 +768,16 @@ impl State {
     }
 
     fn handle_java_picker_key(&mut self, key: &KeyEvent) {
-        self.java_picker.initialize();
-        match self.java_picker.selection_mut().handle_key(key) {
-            SettingsPickerAction::Back => self.java_picker_open = false,
-            SettingsPickerAction::Select => {
-                match self.java_picker.selected_choice() {
-                    JavaChoice::Installation(path) => {
-                        if self.config.paths.java_path.as_deref() != Some(&path) {
-                            self.config.paths.java_path = Some(path);
-                            self.save_pending = true;
-                        }
-                    }
+        match self.java_picker.handle_key(key) {
+            JavaPickerAction::Back => self.java_picker_open = false,
+            JavaPickerAction::Select(JavaChoice::Installation(path)) => {
+                if self.config.paths.java_path.as_deref() != Some(&path) {
+                    self.config.paths.java_path = Some(path);
+                    self.save_pending = true;
                 }
                 self.java_picker_open = false;
             }
-            SettingsPickerAction::None => {}
+            JavaPickerAction::None => {}
         }
     }
 
@@ -1051,7 +1046,16 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut State) {
         super::keybind_line(&[("d", " default"), ("h", " back"), ("Enter", " select")])
     } else if state.choice_picker == Some(ChoicePicker::ShortcutHints) {
         super::keybind_line(&[("Enter", " toggle"), ("h", " back")])
-    } else if state.java_picker_open || state.theme_picker || state.choice_picker.is_some() {
+    } else if state.java_picker_open && state.java_picker.is_install_open() {
+        let action_label = if state.java_picker.selected_install_is_installed() {
+            " repair"
+        } else {
+            " install"
+        };
+        super::keybind_line(&[("h", " back"), ("Enter", action_label)])
+    } else if state.java_picker_open {
+        super::keybind_line(&[("i", " install"), ("h", " back"), ("Enter", " select")])
+    } else if state.theme_picker || state.choice_picker.is_some() {
         super::keybind_line(&[("h", " back"), ("Enter", " select")])
     } else if matches!(state.selected, 3 | 4) {
         super::keybind_line(&[("h/l", " adjust"), ("Enter", " exact"), ("Esc", " back")])
@@ -1122,6 +1126,8 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut State) {
     };
     let title = if state.theme_picker {
         " Theme "
+    } else if state.java_picker_open && state.java_picker.is_install_open() {
+        " Install Java (Temurin) "
     } else if state.java_picker_open {
         " Java Runtime "
     } else if let Some(picker) = state.choice_picker {
@@ -1194,7 +1200,7 @@ fn render_java_picker(frame: &mut Frame, area: Rect, state: &mut State) {
             Err(error) => crate::feedback::errors::push_message(tracing::Level::ERROR, error),
         }
     }
-    render_settings_picker(state.java_picker.selection(), list_area, frame.buffer_mut());
+    state.java_picker.render(list_area, frame.buffer_mut());
 }
 
 fn render_settings_list(frame: &mut Frame, area: Rect, state: &State) {
@@ -2076,6 +2082,7 @@ mod tests {
     fn gpu_mode_is_disabled_before_windows_10() {
         let mut state = State::new();
         state.windows_10_or_later = false;
+        state.config.windows.gpu_mode = GpuMode::System;
         state.selected = 26;
         assert_eq!(state.display_value(26), "Windows 10+ required");
         assert!(matches!(
@@ -2088,5 +2095,123 @@ mod tests {
         ));
         assert_eq!(state.choice_picker, None);
         assert_eq!(state.config.windows.gpu_mode, GpuMode::System);
+    }
+
+    #[test]
+    fn java_picker_opens_temurin_installer_with_i_and_returns_with_h() {
+        let mut state = State::new();
+        state.selected = 5;
+        state.open_java_picker();
+        assert!(state.java_picker_open);
+        assert!(!state.java_picker.is_install_open());
+
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Char('i'))),
+            Action::None
+        ));
+        assert!(state.java_picker_open);
+        assert!(state.java_picker.is_install_open());
+
+        let labels = state.java_picker.selection().labels();
+        for version in [8, 17, 21, 25] {
+            assert!(
+                labels
+                    .iter()
+                    .any(|label| label.contains(&format!("Java {version}"))),
+                "missing Java {version} in {labels:?}"
+            );
+        }
+        assert!(
+            !labels.iter().any(|label| label.contains("Java 16")),
+            "Java 16 should not be listed in {labels:?}"
+        );
+
+        let backend = ratatui::backend::TestBackend::new(100, 20);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = popup_rect(frame.area(), &state);
+                render(frame, area, &mut state);
+            })
+            .unwrap();
+        let screen = terminal.backend().to_string();
+        assert!(screen.contains("Install Java (Temurin)"));
+        assert!(screen.contains("Java 21"));
+
+        assert!(matches!(
+            state.handle_key(&KeyEvent::from(KeyCode::Char('h'))),
+            Action::None
+        ));
+        assert!(state.java_picker_open);
+        assert!(!state.java_picker.is_install_open());
+    }
+
+    #[test]
+    fn java_picker_separates_launcher_and_system_and_shows_repair_hint() {
+        let temp_meta = tempfile::tempdir().unwrap();
+        let exe_name = crate::instance::java_installer::java_executable_name();
+        let managed_exe = temp_meta
+            .path()
+            .join("java")
+            .join("temurin-21")
+            .join("bin")
+            .join(exe_name);
+        std::fs::create_dir_all(managed_exe.parent().unwrap()).unwrap();
+        std::fs::write(&managed_exe, b"fake").unwrap();
+
+        let mut state = State::new();
+        state.selected = 5;
+        state
+            .java_picker
+            .set_meta_dir(temp_meta.path().to_path_buf());
+        state
+            .java_picker
+            .set_current(Some(&managed_exe.to_string_lossy()));
+        state.java_picker_open = true;
+
+        let backend = ratatui::backend::TestBackend::new(110, 20);
+        let mut terminal = ratatui::Terminal::new(backend).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = popup_rect(frame.area(), &state);
+                render(frame, area, &mut state);
+            })
+            .unwrap();
+        let screen = terminal.backend().to_string();
+        let launcher_pos = screen
+            .find("Launcher Installed Java")
+            .expect("missing Launcher Installed Java section");
+        let system_pos = screen
+            .find("System Installed Java")
+            .expect("missing System Installed Java section");
+        let managed_pos = screen
+            .find("temurin-21")
+            .expect("missing managed java entry");
+        assert!(launcher_pos < managed_pos && managed_pos < system_pos);
+
+        // Open install menu: Java 21 is pre-selected and already installed -> "repair"
+        state.handle_key(&KeyEvent::from(KeyCode::Char('i')));
+        assert!(state.java_picker.is_install_open());
+        assert!(state.java_picker.selected_install_is_installed());
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 20)).unwrap();
+        terminal
+            .draw(|frame| {
+                let area = popup_rect(frame.area(), &state);
+                render(frame, area, &mut state);
+            })
+            .unwrap();
+        assert!(terminal.backend().to_string().contains("repair"));
+
+        // Move to Java 25 (not installed) -> "install"
+        state.handle_key(&KeyEvent::from(KeyCode::Down));
+        assert!(!state.java_picker.selected_install_is_installed());
+        terminal
+            .draw(|frame| {
+                let area = popup_rect(frame.area(), &state);
+                render(frame, area, &mut state);
+            })
+            .unwrap();
+        assert!(terminal.backend().to_string().contains("install"));
     }
 }

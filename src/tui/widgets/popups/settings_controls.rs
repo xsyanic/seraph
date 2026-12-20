@@ -55,6 +55,7 @@ pub(crate) fn window_mode_title(mode: WindowMode) -> &'static str {
 pub(crate) enum SettingsPickerBadge {
     Auto,
     Bundled,
+    Installed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -184,6 +185,7 @@ impl SettingsPicker {
                             match badge {
                                 SettingsPickerBadge::Auto => "Auto",
                                 SettingsPickerBadge::Bundled => "Bundled",
+                                SettingsPickerBadge::Installed => "Installed",
                             },
                             theme.success(),
                         ),
@@ -195,18 +197,47 @@ impl SettingsPicker {
     }
 }
 
+#[derive(Debug, Clone, Default)]
+enum JavaInstallState {
+    #[default]
+    Idle,
+    Installing {
+        status: String,
+    },
+    Finished {
+        major: u32,
+        release_name: String,
+        executable: PathBuf,
+        version: Option<String>,
+        repaired: bool,
+    },
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct JavaPicker {
     load: Arc<Mutex<LoadState<Vec<JavaInstallation>>>>,
     current: Option<String>,
     detected: String,
     picker: SettingsPicker,
+    launcher_count: usize,
+    install_picker: SettingsPicker,
+    install_open: bool,
+    install_state: Arc<Mutex<JavaInstallState>>,
+    install_notice: Option<String>,
     cache_path: Option<PathBuf>,
+    meta_dir: Option<PathBuf>,
     refresh_started: bool,
     generation: Arc<AtomicU64>,
     cwd: PathBuf,
     environment: BTreeMap<String, String>,
     context_key: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum JavaPickerAction {
+    None,
+    Back,
+    Select(JavaChoice),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -320,12 +351,201 @@ impl JavaPicker {
             current: None,
             detected,
             picker: SettingsPicker::default(),
+            launcher_count: 0,
+            install_picker: SettingsPicker::default(),
+            install_open: false,
+            install_state: Arc::new(Mutex::new(JavaInstallState::Idle)),
+            install_notice: None,
             cache_path,
+            meta_dir: None,
             refresh_started: false,
             generation: Arc::new(AtomicU64::new(0)),
             cwd,
             environment,
             context_key,
+        }
+    }
+
+    pub(crate) fn set_meta_dir(&mut self, meta_dir: PathBuf) {
+        self.meta_dir = Some(meta_dir);
+    }
+
+    fn effective_meta_dir(&self) -> PathBuf {
+        self.meta_dir
+            .clone()
+            .unwrap_or_else(|| crate::config::SETTINGS.read().paths.resolve_meta_dir())
+    }
+
+    pub(crate) fn is_install_open(&self) -> bool {
+        self.install_open
+    }
+
+    pub(crate) fn selected_install_is_installed(&self) -> bool {
+        let Some(major) = self
+            .install_picker
+            .selected_key()
+            .and_then(|key| key.parse::<u32>().ok())
+        else {
+            return false;
+        };
+        let meta_dir = self.effective_meta_dir();
+        crate::instance::java_installer::find_installed_executable(&meta_dir, major).is_some()
+    }
+
+    pub(crate) fn open_install(&mut self) {
+        self.install_open = true;
+        self.install_notice = None;
+        self.install_picker.reset();
+        self.install_picker.sync(self.install_options(), Some("21"));
+    }
+
+    fn install_options(&self) -> Vec<SettingsPickerOption> {
+        let meta_dir = self.effective_meta_dir();
+        [
+            (8u32, "Eclipse Temurin 8 (LTS · JRE)"),
+            (17, "Eclipse Temurin 17 (LTS · JRE)"),
+            (21, "Eclipse Temurin 21 (LTS · JRE)"),
+            (25, "Eclipse Temurin 25 (LTS · JRE)"),
+        ]
+        .into_iter()
+        .map(|(major, detail)| SettingsPickerOption {
+            key: major.to_string(),
+            title: format!("Java {major}"),
+            detail: Some(detail.to_owned()),
+            leading: None,
+            active: false,
+            badge: crate::instance::java_installer::find_installed_executable(&meta_dir, major)
+                .is_some()
+                .then_some(SettingsPickerBadge::Installed),
+        })
+        .collect()
+    }
+
+    pub(crate) fn start_install(&mut self, major: u32) {
+        if !crate::instance::java_installer::SUPPORTED_VERSIONS.contains(&major) {
+            return;
+        }
+        {
+            let mut state = self
+                .install_state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if matches!(*state, JavaInstallState::Installing { .. }) {
+                return;
+            }
+            *state = JavaInstallState::Installing {
+                status: format!("Fetching Temurin {major} release metadata…"),
+            };
+        }
+        self.install_notice = None;
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            *self
+                .install_state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = JavaInstallState::Idle;
+            return;
+        };
+        let meta_dir = self.effective_meta_dir();
+        let repairing =
+            crate::instance::java_installer::find_installed_executable(&meta_dir, major).is_some();
+        let install_state = self.install_state.clone();
+        let cwd = self.cwd.clone();
+        let environment = self.environment.clone();
+        runtime.spawn(async move {
+            let progress_state = install_state.clone();
+            let result = crate::instance::java_installer::install_temurin(
+                major,
+                &meta_dir,
+                move |progress| {
+                    let mut state = progress_state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    if let JavaInstallState::Installing { status } = &mut *state {
+                        *status = progress.display_message(major);
+                    }
+                    drop(state);
+                    crate::feedback::request_redraw();
+                },
+            )
+            .await;
+
+            match result {
+                Ok(installed) => {
+                    let exe_for_probe = installed.executable.clone();
+                    let version = tokio::task::spawn_blocking(move || {
+                        crate::instance::java::inspect_installation_in(
+                            &exe_for_probe,
+                            &cwd,
+                            &environment,
+                        )
+                        .and_then(|info| info.version)
+                    })
+                    .await
+                    .ok()
+                    .flatten();
+                    let release_name = installed.release_name.clone();
+                    let verb = if repairing { "Repaired" } else { "Installed" };
+                    *install_state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                        JavaInstallState::Finished {
+                            major,
+                            release_name: release_name.clone(),
+                            executable: installed.executable,
+                            version,
+                            repaired: repairing,
+                        };
+                    crate::feedback::errors::push_message(
+                        tracing::Level::INFO,
+                        format!("{verb} Eclipse Temurin {major} ({release_name})"),
+                    );
+                }
+                Err(error) => {
+                    *install_state
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                        JavaInstallState::Idle;
+                    let verb = if repairing { "repair" } else { "install" };
+                    crate::feedback::errors::push_message(
+                        tracing::Level::ERROR,
+                        format!("Failed to {verb} Temurin {major}: {error}"),
+                    );
+                }
+            }
+            crate::feedback::request_redraw();
+        });
+    }
+
+    pub(crate) fn handle_key(&mut self, key: &KeyEvent) -> JavaPickerAction {
+        self.initialize();
+        if self.install_open {
+            match key.code {
+                KeyCode::Esc | KeyCode::Char('h') | KeyCode::Left => {
+                    self.install_open = false;
+                }
+                KeyCode::Enter | KeyCode::Char('l') | KeyCode::Right => {
+                    if let Some(major) = self
+                        .install_picker
+                        .selected_key()
+                        .and_then(|key| key.parse::<u32>().ok())
+                    {
+                        self.start_install(major);
+                    }
+                }
+                _ => {
+                    let _ = self.install_picker.handle_key(key);
+                }
+            }
+            return JavaPickerAction::None;
+        }
+        if key.code == KeyCode::Char('i') {
+            self.open_install();
+            return JavaPickerAction::None;
+        }
+        match self.picker.handle_key(key) {
+            SettingsPickerAction::Back => JavaPickerAction::Back,
+            SettingsPickerAction::Select => JavaPickerAction::Select(self.selected_choice()),
+            SettingsPickerAction::None => JavaPickerAction::None,
         }
     }
 
@@ -352,6 +572,8 @@ impl JavaPicker {
 
     pub(crate) fn open(&mut self, current: Option<&str>) {
         self.set_current(current);
+        self.install_open = false;
+        self.install_notice = None;
         if self.refresh_started {
             return;
         }
@@ -366,14 +588,18 @@ impl JavaPicker {
         drop(load);
         let target = self.load.clone();
         let cache_path = self.cache_path.clone();
+        let managed_dir = crate::storage::MetadataPaths::new(self.effective_meta_dir()).java_dir();
         let refresh_generation = self.generation.load(Ordering::Relaxed);
         let generation = self.generation.clone();
         let selected_paths = [Some(self.detected.clone()), self.current.clone()];
         let cwd = self.cwd.clone();
         let environment = self.environment.clone();
         let discover = move || {
-            let mut installations =
-                crate::instance::java::discover_installations_in(&cwd, &environment);
+            let mut installations = crate::instance::java::discover_installations_with_managed(
+                &cwd,
+                &environment,
+                Some(&managed_dir),
+            );
             for path in selected_paths.into_iter().flatten() {
                 if installations.iter().any(|installation| {
                     same_executable(&installation.path.to_string_lossy(), &path)
@@ -422,7 +648,7 @@ impl JavaPicker {
         }
     }
 
-    pub(crate) fn choices(&self) -> Vec<JavaChoice> {
+    fn grouped_choices(&self) -> (Vec<JavaChoice>, Vec<JavaChoice>) {
         let mut paths = Vec::new();
         if let LoadState::Loaded(installations) = &*self
             .load
@@ -450,14 +676,24 @@ impl JavaPicker {
                 paths.push(current.clone());
             }
         }
-        paths.into_iter().map(JavaChoice::Installation).collect()
+        let managed_dir = crate::storage::MetadataPaths::new(self.effective_meta_dir()).java_dir();
+        let mut launcher = Vec::new();
+        let mut system = Vec::new();
+        for path in paths {
+            if is_managed_java_path(&path, &managed_dir) {
+                launcher.push(JavaChoice::Installation(path));
+            } else {
+                system.push(JavaChoice::Installation(path));
+            }
+        }
+        (launcher, system)
     }
 
     pub(crate) fn labels(&self) -> Vec<String> {
         self.picker.labels()
     }
 
-    fn options(&self) -> Vec<SettingsPickerOption> {
+    fn options_with_groups(&self) -> (Vec<SettingsPickerOption>, usize) {
         let installations = match &*self
             .load
             .lock()
@@ -466,8 +702,11 @@ impl JavaPicker {
             LoadState::Loaded(installations) => Some(installations.clone()),
             _ => None,
         };
-        self.choices()
+        let (launcher, system) = self.grouped_choices();
+        let launcher_count = launcher.len();
+        let options = launcher
             .into_iter()
+            .chain(system)
             .map(|choice| match choice {
                 JavaChoice::Installation(path) => {
                     let installation = installations.as_ref().and_then(|items| {
@@ -489,19 +728,39 @@ impl JavaPicker {
                     }
                 }
             })
-            .collect()
+            .collect();
+        (options, launcher_count)
     }
 
-    pub(crate) fn take_status(&mut self) -> Option<Result<&'static str, String>> {
+    pub(crate) fn take_status(&mut self) -> Option<Result<String, String>> {
+        let install_status = {
+            let state = self
+                .install_state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            match &*state {
+                JavaInstallState::Installing { status } => Some(status.clone()),
+                _ => None,
+            }
+        };
+        if let Some(status) = install_status {
+            return Some(Ok(status));
+        }
+        if let Some(notice) = &self.install_notice {
+            return Some(Ok(notice.clone()));
+        }
+        if self.install_open {
+            return None;
+        }
         let mut load = self
             .load
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         match &*load {
             LoadState::Idle => None,
-            LoadState::Loading => Some(Ok("Detecting installed Java runtimes…")),
+            LoadState::Loading => Some(Ok("Detecting installed Java runtimes…".to_owned())),
             LoadState::Loaded(installations) if installations.is_empty() => {
-                Some(Ok("No additional Java runtimes found."))
+                Some(Ok("No additional Java runtimes found.".to_owned()))
             }
             LoadState::Loaded(_) => None,
             LoadState::Error(error) => {
@@ -513,11 +772,77 @@ impl JavaPicker {
     }
 
     pub(crate) fn initialize(&mut self) {
-        let preferred = self
-            .current
-            .clone()
+        let finished = {
+            let mut state = self
+                .install_state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if matches!(*state, JavaInstallState::Finished { .. }) {
+                let prev = std::mem::replace(&mut *state, JavaInstallState::Idle);
+                match prev {
+                    JavaInstallState::Finished {
+                        major,
+                        release_name,
+                        executable,
+                        version,
+                        repaired,
+                    } => Some((major, release_name, executable, version, repaired)),
+                    _ => None,
+                }
+            } else {
+                None
+            }
+        };
+        let mut installed_path = None;
+        if let Some((major, release_name, executable, version, repaired)) = finished {
+            let new_installation = JavaInstallation {
+                path: executable.clone(),
+                version,
+            };
+            let updated_list = {
+                let mut load = self
+                    .load
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut list = match &*load {
+                    LoadState::Loaded(items) => items.clone(),
+                    _ => Vec::new(),
+                };
+                let exe_str = executable.to_string_lossy().into_owned();
+                list.retain(|item| !same_executable(&item.path.to_string_lossy(), &exe_str));
+                list.push(new_installation);
+                list.sort_by(|a, b| {
+                    crate::instance::java::java_major(b.version.as_deref())
+                        .cmp(&crate::instance::java::java_major(a.version.as_deref()))
+                        .then_with(|| a.path.cmp(&b.path))
+                });
+                *load = LoadState::Loaded(list.clone());
+                list
+            };
+            if let Some(cache_path) = &self.cache_path {
+                let _ = crate::instance::java::save_installation_cache_in(
+                    cache_path,
+                    &updated_list,
+                    &self.cwd,
+                    &self.environment,
+                );
+            }
+            self.install_open = false;
+            let verb = if repaired { "Repaired" } else { "Installed" };
+            self.install_notice = Some(format!("{verb} Eclipse Temurin {major} ({release_name})"));
+            installed_path = Some(executable.to_string_lossy().into_owned());
+            self.picker.reset();
+        }
+        if self.install_open {
+            self.install_picker.sync(self.install_options(), None);
+            return;
+        }
+        let preferred = installed_path
+            .or_else(|| self.current.clone())
             .unwrap_or_else(|| self.detected.clone());
-        self.picker.sync(self.options(), Some(&preferred));
+        let (options, launcher_count) = self.options_with_groups();
+        self.launcher_count = launcher_count;
+        self.picker.sync(options, Some(&preferred));
     }
 
     pub(crate) fn selected_choice(&self) -> JavaChoice {
@@ -529,12 +854,91 @@ impl JavaPicker {
         )
     }
 
+    #[cfg(test)]
     pub(crate) fn selection(&self) -> &SettingsPicker {
-        &self.picker
+        if self.install_open {
+            &self.install_picker
+        } else {
+            &self.picker
+        }
     }
 
-    pub(crate) fn selection_mut(&mut self) -> &mut SettingsPicker {
-        &mut self.picker
+    pub(crate) fn render(&self, area: Rect, buffer: &mut ratatui::buffer::Buffer) {
+        if self.install_open {
+            render_settings_picker(&self.install_picker, area, buffer);
+            return;
+        }
+        let theme = THEME.as_ref();
+        let all_items = self.picker.items();
+        let selected_option = self.picker.selected();
+        let launcher_count = self.launcher_count.min(all_items.len());
+        let system_count = all_items.len().saturating_sub(launcher_count);
+
+        let header = |title: &'static str| {
+            ListItem::new(Line::from(Span::styled(
+                title,
+                Style::default()
+                    .fg(theme.text_dim())
+                    .add_modifier(Modifier::BOLD),
+            )))
+        };
+        let empty = |text: &'static str| {
+            ListItem::new(Line::from(Span::styled(
+                text,
+                Style::default().fg(theme.text_dim()),
+            )))
+        };
+
+        let mut rows: Vec<ListItem<'static>> = Vec::new();
+        let mut row_for_option: Vec<usize> = Vec::with_capacity(all_items.len());
+
+        let mut items_iter = all_items.into_iter();
+        rows.push(header("Launcher Installed Java"));
+        if launcher_count == 0 {
+            rows.push(empty("  None installed (press i to install)"));
+        } else {
+            for _ in 0..launcher_count {
+                if let Some(item) = items_iter.next() {
+                    row_for_option.push(rows.len());
+                    rows.push(item);
+                }
+            }
+        }
+
+        rows.push(ListItem::new(Line::default()));
+        rows.push(header("System Installed Java"));
+        if system_count == 0 {
+            rows.push(empty("  None detected"));
+        } else {
+            for item in items_iter {
+                row_for_option.push(rows.len());
+                rows.push(item);
+            }
+        }
+
+        let selected_row = row_for_option.get(selected_option).copied();
+        let rows = rows
+            .into_iter()
+            .enumerate()
+            .map(|(index, item)| {
+                if Some(index) == selected_row {
+                    item.style(Style::default().bg(theme.stripe()))
+                } else {
+                    item
+                }
+            })
+            .collect::<Vec<_>>();
+        let list = ratatui::widgets::List::new(rows)
+            .style(Style::default().fg(theme.text()))
+            .highlight_style(Style::default().add_modifier(Modifier::BOLD))
+            .highlight_symbol(Span::styled(
+                "▶ ",
+                Style::default()
+                    .fg(theme.accent())
+                    .add_modifier(Modifier::BOLD),
+            ));
+        let mut state = ratatui::widgets::ListState::default().with_selected(selected_row);
+        ratatui::widgets::StatefulWidget::render(list, area, buffer, &mut state);
     }
 
     pub(crate) fn detected_path(&self) -> &str {
@@ -781,6 +1185,17 @@ fn same_executable(left: &str, right: &str) -> bool {
         .ok()
         .zip(std::fs::canonicalize(right).ok())
         .is_some_and(|(left, right)| left == right)
+}
+
+fn is_managed_java_path(path: &str, managed_dir: &Path) -> bool {
+    let candidate = Path::new(path);
+    if let (Ok(candidate), Ok(managed)) = (
+        std::fs::canonicalize(candidate),
+        std::fs::canonicalize(managed_dir),
+    ) {
+        return candidate.starts_with(managed);
+    }
+    candidate.starts_with(managed_dir)
 }
 
 fn java_runtime_label(path: &str, version: Option<&str>) -> String {

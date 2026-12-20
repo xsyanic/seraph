@@ -203,7 +203,19 @@ pub fn discover_installations_in(
     cwd: &Path,
     environment: &BTreeMap<String, String>,
 ) -> Vec<JavaInstallation> {
+    discover_installations_with_managed(cwd, environment, None)
+}
+
+#[must_use]
+pub fn discover_installations_with_managed(
+    cwd: &Path,
+    environment: &BTreeMap<String, String>,
+    managed_dir: Option<&Path>,
+) -> Vec<JavaInstallation> {
     let mut candidates = Vec::new();
+    if let Some(managed_dir) = managed_dir {
+        collect_java_executables(managed_dir, 3, &mut candidates);
+    }
     for variable in ["JAVA_HOME", "JDK_HOME"] {
         if let Some(java_home) = environment_value(environment, variable) {
             add_java_home(&cwd.join(java_home), &mut candidates);

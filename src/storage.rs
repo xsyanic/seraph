@@ -109,6 +109,10 @@ impl MetadataPaths {
         self.cache().join("java").join("installations.json")
     }
 
+    pub fn java_dir(&self) -> PathBuf {
+        self.root.join("java")
+    }
+
     pub fn provider_cache(&self, provider: &str) -> PathBuf {
         self.cache().join("providers").join(provider)
     }

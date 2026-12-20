@@ -30,9 +30,9 @@ use crate::{
             LoadState,
             settings_controls::{
                 DisplayResolution, GlfwChoice, GlfwPicker, JavaChoice, JavaPicker,
-                ResolutionChoice, ResolutionPickerAction, SettingsPicker, SettingsPickerAction,
-                SettingsPickerBadge, SettingsPickerOption, adjust_memory, auto_label,
-                bundled_label as bundled_badge, default_label, default_resolution,
+                JavaPickerAction, ResolutionChoice, ResolutionPickerAction, SettingsPicker,
+                SettingsPickerAction, SettingsPickerBadge, SettingsPickerOption, adjust_memory,
+                auto_label, bundled_label as bundled_badge, default_label, default_resolution,
                 display_resolutions, environment_labels, handle_resolution_picker_key,
                 handle_text_area_input, is_default_resolution, parse_environment,
                 render_memory_gauge, render_settings_picker, resolution_choices, resolution_items,
@@ -149,6 +149,7 @@ impl State {
         let java_cache = crate::storage::MetadataPaths::new(meta_dir).java_installations();
         let mut java_picker =
             JavaPicker::with_cache(auto_java_path, Some(java_cache), cwd, environment);
+        java_picker.set_meta_dir(meta_dir.to_path_buf());
         java_picker.set_current(instance.java_path.as_deref());
         let desktop = crate::instance::desktop::exists(&instance.name);
         Self {
@@ -485,11 +486,18 @@ impl State {
             }
             return;
         }
-        let picker_action = match self.choice_picker {
-            Some(ChoicePicker::Java) => {
-                self.java_picker.initialize();
-                Some(self.java_picker.selection_mut().handle_key(key))
+        if self.choice_picker == Some(ChoicePicker::Java) {
+            match self.java_picker.handle_key(key) {
+                JavaPickerAction::Back => self.choice_picker = None,
+                JavaPickerAction::Select(JavaChoice::Installation(path)) => {
+                    self.draft.java_path = Some(path);
+                    self.choice_picker = None;
+                }
+                JavaPickerAction::None => {}
             }
+            return;
+        }
+        let picker_action = match self.choice_picker {
             Some(ChoicePicker::Account) => {
                 self.sync_account_picker();
                 Some(self.account_picker.handle_key(key))
@@ -1215,6 +1223,9 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut State) {
         (Some(VersionPicker::Game), _) => "Minecraft Version",
         (Some(VersionPicker::Loader), _) => "Loader Version",
         (_, Some(ChoicePicker::Loader)) => "Mod Loader",
+        (_, Some(ChoicePicker::Java)) if state.java_picker.is_install_open() => {
+            "Install Java (Temurin)"
+        }
         (_, Some(ChoicePicker::Java)) => "Java Runtime",
         (_, Some(ChoicePicker::Resolution)) => "Resolution",
         (_, Some(ChoicePicker::Account)) => "Preferred Account",
@@ -1233,9 +1244,19 @@ pub fn render(frame: &mut Frame, area: Rect, state: &mut State) {
         ])
     } else if state.picker.is_some() {
         super::keybind_line(&[("/", " search"), ("h", " back"), ("Enter", " select")])
+    } else if state.choice_picker == Some(ChoicePicker::Java) && state.java_picker.is_install_open()
+    {
+        let action_label = if state.java_picker.selected_install_is_installed() {
+            " repair"
+        } else {
+            " install"
+        };
+        super::keybind_line(&[("h", " back"), ("Enter", action_label)])
+    } else if state.choice_picker == Some(ChoicePicker::Java) {
+        super::keybind_line(&[("i", " install"), ("h", " back"), ("Enter", " select")])
     } else if matches!(
         state.choice_picker,
-        Some(ChoicePicker::Java | ChoicePicker::Account | ChoicePicker::Glfw)
+        Some(ChoicePicker::Account | ChoicePicker::Glfw)
     ) {
         super::keybind_line(&[("h", " back"), ("Enter", " select")])
     } else if state.choice_picker == Some(ChoicePicker::Resolution) {
@@ -1697,8 +1718,11 @@ fn render_choice_picker(frame: &mut Frame, area: Rect, state: &mut State) {
             })
             .collect(),
     };
+    if state.choice_picker == Some(ChoicePicker::Java) {
+        state.java_picker.render(list_area, frame.buffer_mut());
+        return;
+    }
     let settings_picker = match state.choice_picker {
-        Some(ChoicePicker::Java) => Some(state.java_picker.selection()),
         Some(ChoicePicker::Account) => Some(&state.account_picker),
         Some(ChoicePicker::Glfw) => Some(state.glfw_picker.selection()),
         _ => None,

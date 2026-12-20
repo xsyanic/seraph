@@ -8,6 +8,7 @@ pub mod export;
 pub(crate) mod glfw;
 pub mod import;
 pub mod java;
+pub mod java_installer;
 pub mod launch;
 pub mod loader;
 pub mod logs;

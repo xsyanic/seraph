@@ -311,7 +311,8 @@ async fn download_file_once(
     let temporary = tempfile::Builder::new()
         .prefix(".rmcl-download-")
         .tempfile_in(parent)?;
-    let mut file = tokio::fs::File::from_std(temporary.reopen()?);
+    let (std_file, temp_path) = temporary.into_parts();
+    let mut file = tokio::fs::File::from_std(std_file);
     let mut downloaded: u64 = 0;
     let mut stream = response;
 
@@ -321,9 +322,42 @@ async fn download_file_once(
         progress_cb(downloaded, total);
     }
     file.flush().await?;
-    drop(file);
-    temporary.persist(dest).map_err(|error| error.error)?;
+    // Close the single handle synchronously before persisting on Windows.
+    let std_file = file.into_std().await;
+    drop(std_file);
+    persist_temp_file(temp_path, dest)?;
     Ok(())
+}
+
+#[cfg(windows)]
+fn persist_temp_file(mut temp_path: tempfile::TempPath, dest: &Path) -> Result<(), NetError> {
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    const MAX_RETRIES: u32 = 20;
+
+    let mut attempt = 0;
+    loop {
+        match temp_path.persist(dest) {
+            Ok(()) => return Ok(()),
+            Err(error)
+                if attempt < MAX_RETRIES
+                    && matches!(
+                        error.error.raw_os_error(),
+                        Some(ERROR_ACCESS_DENIED | ERROR_SHARING_VIOLATION)
+                    ) =>
+            {
+                attempt += 1;
+                temp_path = error.path;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            Err(error) => return Err(error.error.into()),
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn persist_temp_file(temp_path: tempfile::TempPath, dest: &Path) -> Result<(), NetError> {
+    temp_path.persist(dest).map_err(|error| error.error.into())
 }
 
 // body decode errors and timeouts are worth retrying, but a 404 or disk
