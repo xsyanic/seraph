@@ -3,8 +3,6 @@
 
 #[tokio::main]
 async fn main() {
-    rmcl::migrate_legacy_rename();
-
     // Guard must stay in scope to keep the log file writer alive
     let _guard = rmcl::tui::logging::init();
     tracing::info!("Starting rmcl {}", env!("CARGO_PKG_VERSION"));

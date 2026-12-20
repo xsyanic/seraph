@@ -85,59 +85,6 @@ pub(crate) fn upgrade_config_file(path: &std::path::Path) -> io::Result<bool> {
     Ok(true)
 }
 
-pub(crate) fn migrate_legacy_data_paths(path: &std::path::Path) -> io::Result<bool> {
-    let Some(data_dir) = dirs::data_dir() else {
-        return Ok(false);
-    };
-    migrate_legacy_data_paths_from(path, &data_dir)
-}
-
-fn migrate_legacy_data_paths_from(
-    path: &std::path::Path,
-    data_dir: &std::path::Path,
-) -> io::Result<bool> {
-    let source = match fs::read_to_string(path) {
-        Ok(source) => source,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
-        Err(error) => return Err(error),
-    };
-    let mut document = parse_toml_document(path, &source)?;
-    let Some(paths) = document
-        .get_mut("paths")
-        .and_then(toml_edit::Item::as_table_mut)
-    else {
-        return Ok(false);
-    };
-    let old_root = data_dir.join("mcl");
-    let new_root = data_dir.join("rmcl");
-    let mut changed = false;
-    for (key, old_path, replacement) in [
-        (
-            "instances_dir",
-            old_root.join("instances"),
-            new_root.join("instances"),
-        ),
-        ("meta_dir", old_root.join("meta"), new_root.join("meta")),
-    ] {
-        let Some(value) = paths.get_mut(key).and_then(toml_edit::Item::as_value_mut) else {
-            continue;
-        };
-        if value
-            .as_str()
-            .is_some_and(|raw| settings::resolve_path(raw) == old_path)
-        {
-            let decor = value.decor().clone();
-            *value = toml_edit::Value::from(replacement.to_string_lossy().into_owned());
-            *value.decor_mut() = decor;
-            changed = true;
-        }
-    }
-    if changed {
-        crate::storage::write_atomic(path, document.to_string().as_bytes())?;
-    }
-    Ok(changed)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LauncherSettingsSave {
     pub restart_required: bool,

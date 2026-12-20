@@ -203,34 +203,3 @@ value = 42
     assert!(!upgrade_config_file(&path).unwrap());
     assert_eq!(std::fs::read_to_string(path).unwrap(), upgraded);
 }
-
-#[test]
-fn legacy_default_data_paths_follow_the_renamed_data_directory() {
-    let tmp = tempfile::tempdir().unwrap();
-    let path = tmp.path().join("config.toml");
-    let data = tmp.path().join("data");
-    std::fs::write(
-        &path,
-        format!(
-            "[paths]\ninstances_dir = {:?}\nmeta_dir = {:?}\n",
-            data.join("mcl/instances").to_string_lossy(),
-            data.join("mcl/meta").to_string_lossy()
-        ),
-    )
-    .unwrap();
-
-    assert!(migrate_legacy_data_paths_from(&path, &data).unwrap());
-    let migrated = std::fs::read_to_string(&path).unwrap();
-    let config = load_config(&path).unwrap();
-
-    assert_eq!(
-        settings::resolve_path(&config.paths.instances_dir),
-        data.join("rmcl").join("instances"),
-        "{migrated}"
-    );
-    assert_eq!(
-        settings::resolve_path(&config.paths.meta_dir),
-        data.join("rmcl").join("meta"),
-        "{migrated}"
-    );
-}
