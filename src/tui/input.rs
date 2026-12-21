@@ -302,10 +302,16 @@ impl App {
                 KeyCode::Enter | KeyCode::Char('y') | KeyCode::Char('Y') => {
                     let focus_after = match confirm_popup::pending_target() {
                         Some(confirm_popup::ConfirmTarget::Instance { name }) => {
-                            match self.instance_manager.delete(&name) {
+                            let dir_name = self
+                                .instances_state
+                                .selected_instance()
+                                .filter(|instance| instance.name == name)
+                                .map(|instance| instance.dir_name().to_owned())
+                                .unwrap_or_else(|| name.clone());
+                            match self.instance_manager.delete_by_dir(&dir_name) {
                                 Ok(_) => {
-                                    self.instances_state.remove_instance(&name);
-                                    self.forget_instance_content(&name);
+                                    self.instances_state.remove_instance(&dir_name);
+                                    self.forget_instance_content(&dir_name);
                                 }
                                 Err(e) => {
                                     tracing::error!("Failed to delete instance '{}': {}", name, e);
@@ -648,7 +654,7 @@ impl App {
                 if selecting_world {
                     let minecraft_dir = self.instances_state.selected_instance().map(|instance| {
                         crate::storage::InstancePaths::new(
-                            self.instance_manager.instances_dir.join(&instance.name),
+                            self.instance_manager.instances_dir.join(instance.dir_name()),
                         )
                         .minecraft()
                     });
@@ -885,7 +891,7 @@ impl App {
                     if let Some(instance) = self.instances_state.selected_instance().cloned() {
                         if self
                             .pending_instance_settings_updates
-                            .contains(&instance.name)
+                            .contains(instance.dir_name())
                         {
                             error_buffer::push_message(
                                 tracing::Level::WARN,
@@ -901,7 +907,7 @@ impl App {
                         ) {
                             Ok(()) => {
                                 self.instances_state
-                                    .replace_instance(&instance.name, updated);
+                                    .replace_instance(instance.dir_name(), updated);
                             }
                             Err(error) => {
                                 error_buffer::push_error(error_buffer::ErrorEvent {
@@ -1009,7 +1015,7 @@ impl App {
                         self.pending_editor = Some(
                             self.instance_manager
                                 .instances_dir
-                                .join(&instance.name)
+                                .join(instance.dir_name())
                                 .join("instance.json"),
                         );
                     }
@@ -1057,8 +1063,9 @@ impl App {
                         KeyCode::Enter => {
                             let new_name = self.instances_state.renaming.take().unwrap_or_default();
                             if let Some(inst) = self.instances_state.selected_instance() {
+                                let dir_name = inst.dir_name().to_owned();
                                 let old_name = inst.name.clone();
-                                match self.rename_instance(&old_name, &new_name) {
+                                match self.rename_instance(&dir_name, &new_name) {
                                     Ok(()) => {}
                                     Err(e) => {
                                         tracing::error!(
@@ -1186,7 +1193,10 @@ impl App {
                     {
                         if let Some(instance) = self.instances_state.selected_instance() {
                             let name = instance.name.clone();
-                            if self.pending_instance_settings_updates.contains(&name) {
+                            if self
+                                .pending_instance_settings_updates
+                                .contains(instance.dir_name())
+                            {
                                 error_buffer::push_message(
                                     tracing::Level::WARN,
                                     super::app::RUNTIME_UPDATE_PENDING_MESSAGE,
@@ -1206,7 +1216,7 @@ impl App {
                             let dir = self
                                 .instance_manager
                                 .instances_dir
-                                .join(&instance.name)
+                                .join(instance.dir_name())
                                 .join(crate::storage::MINECRAFT_DIR_NAME);
                             if let Err(error) = open::that_detached(&dir) {
                                 tracing::error!("Failed to open instance directory: {}", error);
@@ -1257,7 +1267,10 @@ impl App {
                             && !self.instances_state.search.active =>
                     {
                         if let Some(inst) = self.instances_state.selected_instance() {
-                            if self.pending_instance_settings_updates.contains(&inst.name) {
+                            if self
+                                .pending_instance_settings_updates
+                                .contains(inst.dir_name())
+                            {
                                 error_buffer::push_message(
                                     tracing::Level::WARN,
                                     super::app::RUNTIME_UPDATE_PENDING_MESSAGE,
@@ -1272,7 +1285,7 @@ impl App {
                             && !self.instances_state.search.active =>
                     {
                         if let Some(instance) = self.instances_state.selected_instance() {
-                            crate::instance::runtime::send_kill(&instance.name);
+                            crate::instance::runtime::send_kill(instance.dir_name());
                         }
                     }
                     _ => {}
@@ -1308,7 +1321,7 @@ impl App {
             .selected_instance()
             .is_some_and(|instance| {
                 self.pending_instance_settings_updates
-                    .contains(&instance.name)
+                    .contains(instance.dir_name())
             })
         {
             error_buffer::push_message(
@@ -1329,7 +1342,7 @@ impl App {
         };
         if self
             .pending_instance_settings_updates
-            .contains(&instance.name)
+            .contains(instance.dir_name())
         {
             error_buffer::push_message(
                 tracing::Level::WARN,
@@ -1341,7 +1354,7 @@ impl App {
             return;
         };
         let mut state = widgets::content::DiscoveryState::new_modpacks();
-        let Some(request) = state.begin_managed_modpack_versions(&instance.name, source) else {
+        let Some(request) = state.begin_managed_modpack_versions(instance.dir_name(), source) else {
             return;
         };
         self.modpack_versions_state = Some(state);
@@ -1625,13 +1638,13 @@ impl App {
         let Some((_, manifest)) = self
             .content_manifest
             .as_ref()
-            .filter(|(name, _)| name == &instance.name)
+            .filter(|(name, _)| name == instance.dir_name())
             .cloned()
         else {
             return;
         };
         let paths = crate::storage::InstancePaths::new(
-            self.instance_manager.instances_dir.join(&instance.name),
+            self.instance_manager.instances_dir.join(instance.dir_name()),
         );
         let source_entries = match self.content_tab {
             widgets::content::ContentTab::Mods => self.mods_state.entries.clone(),
@@ -1645,7 +1658,7 @@ impl App {
         let cached_snapshot = self
             .content_update_snapshot
             .as_ref()
-            .filter(|(name, snapshot)| name == &instance.name && snapshot.applies_to(&instance))
+            .filter(|(name, snapshot)| name == instance.dir_name() && snapshot.applies_to(&instance))
             .map(|(_, snapshot)| snapshot.clone());
         if cached_snapshot
             .as_ref()
@@ -1782,7 +1795,7 @@ impl App {
         state.phase = widgets::content::update::Phase::Applying;
         let pending = state.pending.clone();
         let instances_dir = self.instance_manager.instances_dir.clone();
-        let paths = crate::storage::InstancePaths::new(instances_dir.join(&instance.name));
+        let paths = crate::storage::InstancePaths::new(instances_dir.join(instance.dir_name()));
         tokio::spawn(async move {
             let progress = crate::feedback::progress::ProgressTask::start("Updating content");
             let registry = crate::instance::content::provider::ProviderRegistry::configured(
@@ -1845,7 +1858,7 @@ impl App {
             return;
         };
         let paths = crate::storage::InstancePaths::new(
-            self.instance_manager.instances_dir.join(&instance.name),
+            self.instance_manager.instances_dir.join(instance.dir_name()),
         );
         let Ok(relative_path) = entry.path.strip_prefix(paths.minecraft()) else {
             return;
@@ -1853,7 +1866,7 @@ impl App {
         let Some(record) = self
             .content_manifest
             .as_ref()
-            .filter(|(name, _)| name == &instance.name)
+            .filter(|(name, _)| name == instance.dir_name())
             .and_then(|(_, manifest)| manifest.record(relative_path))
             .cloned()
         else {
@@ -1907,7 +1920,7 @@ impl App {
             return;
         };
         let paths = crate::storage::InstancePaths::new(
-            self.instance_manager.instances_dir.join(&instance.name),
+            self.instance_manager.instances_dir.join(instance.dir_name()),
         );
         tokio::spawn(async move {
             if let Some(game_version) = request.game_version {
@@ -2077,7 +2090,8 @@ impl App {
             return;
         };
         let instances_dir = self.instance_manager.instances_dir.clone();
-        let instance_paths = crate::storage::InstancePaths::new(instances_dir.join(&instance.name));
+        let instance_paths =
+            crate::storage::InstancePaths::new(instances_dir.join(instance.dir_name()));
         let manifest_path = instance_paths.content_manifest();
         let minecraft_dir = instance_paths.minecraft();
         let destination = match (&request.target_world, kind) {
@@ -2155,10 +2169,10 @@ impl App {
         let manifest = self
             .content_manifest
             .as_ref()
-            .filter(|(name, _)| name == &instance.name)
+            .filter(|(name, _)| name == instance.dir_name())
             .map(|(_, manifest)| manifest.clone());
         let minecraft_dir = crate::storage::InstancePaths::new(
-            self.instance_manager.instances_dir.join(&instance.name),
+            self.instance_manager.instances_dir.join(instance.dir_name()),
         )
         .minecraft();
         let meta_dir = self.instance_manager.meta_dir.clone();
@@ -2195,10 +2209,10 @@ impl App {
         let manifest = self
             .content_manifest
             .as_ref()
-            .filter(|(name, _)| name == &instance.name)
+            .filter(|(name, _)| name == instance.dir_name())
             .map(|(_, manifest)| manifest.clone());
         let minecraft_dir = crate::storage::InstancePaths::new(
-            self.instance_manager.instances_dir.join(&instance.name),
+            self.instance_manager.instances_dir.join(instance.dir_name()),
         )
         .minecraft();
         let meta_dir = self.instance_manager.meta_dir.clone();
@@ -2253,7 +2267,7 @@ impl App {
         let instances = self.instance_manager.load_all();
         if let Some(instance) = instances.iter().find(|instance| {
             instance.config_sync_profile.as_deref() == Some(profile)
-                && crate::instance::runtime::is_active(&instance.name)
+                && crate::instance::runtime::is_active(instance.dir_name())
         }) {
             return Err(color_eyre::eyre::eyre!(
                 "Stop '{}' before deleting its active config profile",
@@ -2271,7 +2285,7 @@ impl App {
                 None,
             )?;
             self.instances_state
-                .replace_instance(&instance.name, updated);
+                .replace_instance(instance.dir_name(), updated);
         }
 
         crate::instance::config_sync::delete_profile(&self.instance_manager.meta_dir, profile)?;
@@ -2307,7 +2321,7 @@ impl App {
             .instances_state
             .selected_instance()
             .ok_or_else(|| std::io::Error::other("No instance is selected"))?;
-        let name = instance.name.clone();
+        let name = instance.dir_name().to_owned();
         let paths =
             crate::storage::InstancePaths::new(self.instance_manager.instances_dir.join(&name));
         let minecraft_dir = paths.minecraft();
@@ -2349,7 +2363,7 @@ impl App {
     )> {
         let instance = self.instances_state.selected_instance()?;
         let paths = crate::storage::InstancePaths::new(
-            self.instance_manager.instances_dir.join(&instance.name),
+            self.instance_manager.instances_dir.join(instance.dir_name()),
         );
         let minecraft_dir = paths.minecraft();
         let relative_path = path.strip_prefix(&minecraft_dir).ok()?.to_owned();
@@ -2389,14 +2403,14 @@ impl App {
             &instance,
             &self.instance_manager.meta_dir,
             &crate::storage::InstancePaths::new(
-                self.instance_manager.instances_dir.join(&instance.name),
+                self.instance_manager.instances_dir.join(instance.dir_name()),
             )
             .minecraft(),
             self.account_state.store.accounts.clone(),
         );
         if self
             .pending_instance_settings_updates
-            .contains(&instance.name)
+            .contains(instance.dir_name())
         {
             state.mark_runtime_update_pending();
         }
@@ -2449,7 +2463,7 @@ impl App {
             || previous.loader != updated.loader
             || previous.loader_version != updated.loader_version;
         if structural_change {
-            if crate::instance::runtime::is_active(&previous.name) {
+            if crate::instance::runtime::is_active(previous.dir_name()) {
                 error_buffer::push_error(error_buffer::ErrorEvent {
                     id: 0,
                     level: tracing::Level::ERROR,
@@ -2465,7 +2479,7 @@ impl App {
                 return;
             }
             self.pending_instance_settings_updates
-                .insert(previous.name.clone());
+                .insert(previous.dir_name().to_owned());
             self.spawn_instance_settings_update(previous, updated, desktop);
             if let Some(state) = self.instance_settings.as_mut() {
                 state.mark_runtime_update_pending();
@@ -2473,7 +2487,7 @@ impl App {
             return;
         }
 
-        let current = match self.instance_manager.load_one(&previous.name) {
+        let current = match self.instance_manager.load_by_dir(previous.dir_name()) {
             Ok(current) => current,
             Err(error) => {
                 if let Some(state) = self.instance_settings.as_mut() {
@@ -2500,7 +2514,7 @@ impl App {
                     }
                 };
                 self.instances_state
-                    .replace_instance(&previous.name, updated.clone());
+                    .replace_instance(previous.dir_name(), updated.clone());
                 if let Some(state) = self.instance_settings.as_mut() {
                     state.mark_saved(&updated, saved_desktop);
                 }
@@ -2549,11 +2563,11 @@ impl App {
         let Some((name, manifest)) = self.content_manifest.as_ref() else {
             return;
         };
-        if name != &instance.name {
+        if name != instance.dir_name() {
             return;
         }
         let path = crate::storage::InstancePaths::new(
-            self.instance_manager.instances_dir.join(&instance.name),
+            self.instance_manager.instances_dir.join(instance.dir_name()),
         )
         .content_updates();
         crate::instance::content::updates::spawn(

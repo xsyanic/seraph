@@ -55,6 +55,7 @@ fn make_config_with(
 ) -> InstanceConfig {
     InstanceConfig {
         name: name.into(),
+        dir_name: String::new(),
         game_version: game_version.into(),
         loader,
         loader_version: loader_version.map(str::to_owned),

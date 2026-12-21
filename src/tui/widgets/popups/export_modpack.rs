@@ -156,7 +156,7 @@ impl State {
 
     pub fn start_scan(&mut self, manager: &InstanceManager) {
         let manager = InstanceManager::new(manager.instances_dir.clone(), manager.meta_dir.clone());
-        let name = self.instance.name.clone();
+        let name = self.instance.dir_name().to_owned();
         let (sender, receiver) = oneshot::channel();
         self.pending = Some(receiver);
         self.task = Some(tokio::spawn(async move {
@@ -357,9 +357,10 @@ impl State {
     fn confirm(&mut self, manager: &InstanceManager) {
         let result = (|| -> export::ExportResult<ExportPlan> {
             let scan = self.scan.as_ref().ok_or("Files are still being scanned")?;
-            let root =
-                crate::storage::InstancePaths::new(manager.instances_dir.join(&self.instance.name))
-                    .minecraft();
+            let root = crate::storage::InstancePaths::new(
+                manager.instances_dir.join(self.instance.dir_name()),
+            )
+            .minecraft();
             export::validate_output_path(&root, &self.output())?;
             let empty = ExportReferences::empty(self.format);
             let references = match self.resolved.get(&self.format) {

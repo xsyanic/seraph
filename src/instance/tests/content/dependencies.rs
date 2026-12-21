@@ -317,6 +317,7 @@ fn version(
 fn instance() -> InstanceConfig {
     InstanceConfig {
         name: "Test".to_owned(),
+        dir_name: String::new(),
         game_version: "1.21.1".to_owned(),
         loader: ModLoader::Fabric,
         loader_version: Some("0.16.0".to_owned()),

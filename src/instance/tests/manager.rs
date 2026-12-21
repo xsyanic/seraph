@@ -15,6 +15,7 @@ fn test_manager() -> (InstanceManager, TempDir) {
 fn dummy_config(name: &str) -> InstanceConfig {
     InstanceConfig {
         name: name.to_string(),
+        dir_name: String::new(),
         game_version: "1.20.1".to_string(),
         loader: ModLoader::Vanilla,
         loader_version: None,
@@ -259,7 +260,7 @@ fn another_process_protects_the_instance_from_mutation_and_duplicate_launch() {
 }
 
 #[test]
-fn copied_instance_uses_its_directory_as_identity() {
+fn copied_instance_reflects_name_from_config_and_tracks_directory() {
     let (manager, tmp) = test_manager();
     std::fs::create_dir_all(tmp.path().join("original")).unwrap();
     manager.save(&dummy_config("original")).unwrap();
@@ -270,12 +271,14 @@ fn copied_instance_uses_its_directory_as_identity() {
     )
     .unwrap();
 
-    assert_eq!(manager.load_one("copy").unwrap().name, "copy");
+    let copy = manager.load_by_dir("copy").unwrap();
+    assert_eq!(copy.name, "original");
+    assert_eq!(copy.dir_name(), "copy");
     assert!(
         manager
             .load_all()
             .iter()
-            .any(|config| config.name == "copy")
+            .any(|config| config.dir_name() == "copy" && config.name == "original")
     );
 }
 
@@ -325,10 +328,18 @@ async fn create_preserves_directory_without_instance_config() {
     std::fs::create_dir(&dir).unwrap();
     std::fs::write(dir.join("world.zip"), b"keep").unwrap();
 
+    let allocated = manager.unique_dir_name("existing").unwrap();
+    assert_ne!(allocated, "existing");
+    assert_eq!(std::fs::read(dir.join("world.zip")).unwrap(), b"keep");
+
+    std::fs::write(
+        dir.join("instance.json"),
+        serde_json::to_vec(&dummy_config("existing")).unwrap(),
+    )
+    .unwrap();
     let result = manager
         .create("existing", "1.20.1", ModLoader::Vanilla, None)
         .await;
-
     assert!(matches!(result, Err(InstanceError::AlreadyExists(_))));
     assert_eq!(std::fs::read(dir.join("world.zip")).unwrap(), b"keep");
 }
@@ -395,7 +406,7 @@ fn load_one_missing_returns_not_found() {
 }
 
 #[test]
-fn rename_moves_dir_and_updates_config_name() {
+fn rename_updates_config_name_without_moving_directory() {
     let (manager, tmp) = test_manager();
     let old_dir = tmp.path().join("old-name");
     std::fs::create_dir_all(&old_dir).unwrap();
@@ -403,15 +414,40 @@ fn rename_moves_dir_and_updates_config_name() {
 
     manager.rename("old-name", "new-name").expect("rename");
 
-    assert!(!old_dir.exists(), "old dir should be gone");
+    assert!(old_dir.exists(), "original folder should stay in place");
     let new_dir = tmp.path().join("new-name");
-    assert!(new_dir.exists(), "new dir should exist");
+    assert!(!new_dir.exists(), "folder should not be renamed");
     let reloaded = manager.load_one("new-name").expect("load_one new-name");
     assert_eq!(reloaded.name, "new-name");
+    assert_eq!(reloaded.dir_name(), "old-name");
+    let by_dir = manager.load_by_dir("old-name").expect("load_by_dir old-name");
+    assert_eq!(by_dir.name, "new-name");
+    let raw: InstanceConfig =
+        serde_json::from_slice(&std::fs::read(old_dir.join("instance.json")).unwrap()).unwrap();
+    assert_eq!(raw.name, "new-name");
 }
 
 #[test]
-fn case_only_rename_uses_the_actual_volume_and_updates_directory_spelling() {
+fn load_one_resolves_display_name_and_allows_chained_renames() {
+    let (manager, tmp) = test_manager();
+    let dir = tmp.path().join("original-folder");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut cfg = dummy_config("Display One");
+    cfg.dir_name = "original-folder".to_owned();
+    manager.save(&cfg).unwrap();
+
+    assert_eq!(manager.load_one("Display One").unwrap().dir_name(), "original-folder");
+    manager.rename("Display One", "Display Two").unwrap();
+    assert!(dir.exists());
+    assert!(!tmp.path().join("Display Two").exists());
+    let loaded = manager.load_one("Display Two").unwrap();
+    assert_eq!(loaded.name, "Display Two");
+    assert_eq!(loaded.dir_name(), "original-folder");
+    assert_eq!(manager.load_by_dir("original-folder").unwrap().name, "Display Two");
+}
+
+#[test]
+fn case_only_rename_updates_config_name_and_keeps_original_folder() {
     let (manager, temp) = test_manager();
     let old = format!(
         "CasePack-{}",
@@ -430,16 +466,17 @@ fn case_only_rename_uses_the_actual_volume_and_updates_directory_spelling() {
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
-    assert!(names.iter().any(|name| name.to_str() == Some(new.as_str())));
-    assert!(!names.iter().any(|name| name.to_str() == Some(old.as_str())));
+    assert!(names.iter().any(|name| name.to_str() == Some(old.as_str())));
     let raw: InstanceConfig = serde_json::from_slice(
-        &std::fs::read(temp.path().join(&new).join("instance.json")).unwrap(),
+        &std::fs::read(temp.path().join(&old).join("instance.json")).unwrap(),
     )
     .unwrap();
     assert_eq!(raw.name, new);
     if !aliases {
-        std::fs::create_dir(temp.path().join(&old)).unwrap();
-        manager.save(&dummy_config(&old)).unwrap();
+        std::fs::create_dir(temp.path().join(&new)).unwrap();
+        let mut other = dummy_config(&old);
+        other.dir_name = new.clone();
+        manager.save(&other).unwrap();
         assert!(matches!(
             manager.rename(&new, &old),
             Err(InstanceError::AlreadyExists(_))

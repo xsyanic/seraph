@@ -194,20 +194,19 @@ pub fn switch_profile_and_save(
     config: &mut crate::instance::InstanceConfig,
     target_profile: Option<&str>,
 ) -> Result<(), ConfigSyncError> {
-    let _instance_lock =
-        crate::instance::runtime::lock_instance(&manager.instances_dir, &config.name)?;
-    let current = manager.load_one(&config.name)?;
-    let instance_dir = manager.instances_dir.join(&current.name);
+    let dir_name = config.dir_name().to_owned();
+    let _instance_lock = crate::instance::runtime::lock_instance(&manager.instances_dir, &dir_name)?;
+    let current = manager.load_by_dir(&dir_name)?;
+    let instance_dir = manager.instances_dir.join(&dir_name);
     let mut saved = None;
     switch_profile_and_persist(
-        &current.name,
+        &dir_name,
         current.config_sync_profile.as_deref(),
         target_profile,
         &manager.meta_dir,
         &instance_dir,
         |selected| {
-            saved =
-                Some(manager.save_config_sync_profile(&current.name, selected.map(str::to_owned))?);
+            saved = Some(manager.save_config_sync_profile(&dir_name, selected.map(str::to_owned))?);
             Ok::<(), crate::instance::InstanceError>(())
         },
     )?;

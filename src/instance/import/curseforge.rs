@@ -120,10 +120,10 @@ pub async fn execute_import(
     manager: &InstanceManager,
     config: &InstanceConfig,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    crate::instance::manager::validate_name(&config.name)?;
+    crate::instance::manager::validate_name(config.dir_name())?;
     let minecraft_dir = manager
         .instances_dir
-        .join(&config.name)
+        .join(config.dir_name())
         .join(crate::storage::MINECRAFT_DIR_NAME);
     let manifest = parse(&summary.archive_path)?;
     download_files(&manifest, &minecraft_dir).await?;

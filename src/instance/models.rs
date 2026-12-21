@@ -68,6 +68,8 @@ impl LaunchCommand {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InstanceConfig {
     pub name: String,
+    #[serde(skip)]
+    pub dir_name: String,
     pub game_version: String,
     pub loader: ModLoader,
     pub loader_version: Option<String>,
@@ -115,6 +117,18 @@ pub struct InstanceConfig {
 }
 
 impl InstanceConfig {
+    pub fn dir_name(&self) -> &str {
+        if self.dir_name.is_empty() {
+            &self.name
+        } else {
+            &self.dir_name
+        }
+    }
+
+    pub fn instance_dir(&self, instances_dir: &std::path::Path) -> std::path::PathBuf {
+        instances_dir.join(self.dir_name())
+    }
+
     pub fn effective_window_mode(&self, global: WindowMode) -> WindowMode {
         if self.inherit_window_mode {
             global

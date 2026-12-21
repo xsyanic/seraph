@@ -33,6 +33,7 @@ fn synthetic_instance(name: &str) -> InstanceConfig {
     // Avoid clock-dependent snapshot text.
     InstanceConfig {
         name: name.to_string(),
+        dir_name: String::new(),
         game_version: "1.20.1".to_string(),
         loader: ModLoader::Vanilla,
         loader_version: None,

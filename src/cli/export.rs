@@ -93,7 +93,9 @@ pub async fn handle_export(matches: &ArgMatches) -> Result<(), Box<dyn std::erro
         );
         drop(settings);
         let config = manager.load_one(name)?;
-        let root = crate::storage::InstancePaths::new(manager.instances_dir.join(name)).minecraft();
+        let root =
+            crate::storage::InstancePaths::new(manager.instances_dir.join(config.dir_name()))
+                .minecraft();
         instance_manager = Some(manager);
         (
             root,

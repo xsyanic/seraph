@@ -80,8 +80,8 @@ pub(crate) fn find_entry_by_stem<'a>(
 
 fn list_entries(instance: &str, scan: Scanner) -> CliResult {
     let instances_dir = crate::config::SETTINGS.read().paths.resolve_instances_dir();
-    require_instance(&instances_dir, instance)?;
-    let rows = scan(&instances_dir, instance)
+    let dir_name = require_instance(&instances_dir, instance)?;
+    let rows = scan(&instances_dir, &dir_name)
         .into_iter()
         .map(|entry| {
             vec![
@@ -107,8 +107,8 @@ fn toggle_entry(
     scan: Scanner,
 ) -> CliResult {
     let instances_dir = crate::config::SETTINGS.read().paths.resolve_instances_dir();
-    require_instance(&instances_dir, instance)?;
-    let entries = scan(&instances_dir, instance);
+    let dir_name = require_instance(&instances_dir, instance)?;
+    let entries = scan(&instances_dir, &dir_name);
     let entry = find_entry_by_stem(&entries, target)?
         .ok_or_else(|| io::Error::other(format!("{} '{}' not found", kind, target)))?;
 

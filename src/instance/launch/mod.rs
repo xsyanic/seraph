@@ -359,7 +359,7 @@ pub async fn build_launch_invocation_with_settings(
 ) -> Result<LaunchInvocation, LaunchError> {
     let meta_dir = std::path::absolute(meta_dir)?;
     let meta_dir = meta_dir.as_path();
-    let instance_dir = std::path::absolute(instances_dir.join(&config.name))?;
+    let instance_dir = std::path::absolute(instances_dir.join(config.dir_name()))?;
     let minecraft_dir = instance_dir.join(crate::storage::MINECRAFT_DIR_NAME);
     let (window_mode, resolution) = {
         let defaults = &settings.defaults;
@@ -790,7 +790,8 @@ pub async fn launch(
     meta_dir: &Path,
     quick_play_world: Option<&str>,
 ) -> Result<(), LaunchError> {
-    let name = config.name.clone();
+    let name = config.dir_name().to_owned();
+    let display_name = config.name.clone();
     let mut instance_lock = crate::instance::runtime::lock_instance(instances_dir, &name)
         .map_err(|error| LaunchError::Parse(error.to_string()))?;
     let (kill_tx, kill_rx) = tokio::sync::oneshot::channel::<()>();
@@ -874,7 +875,7 @@ pub async fn launch(
             }
         }
     }
-    let instance_dir = instances_dir.join(&config.name);
+    let instance_dir = instances_dir.join(&name);
     tracing::debug!(
         "[{}] Prepared launch invocation: working_dir={} classpath_entries={} jvm_args={} extra_args={} game_args={} main_class={}",
         name,
@@ -974,7 +975,7 @@ pub async fn launch(
     let instances_dir_owned = instances_dir.to_path_buf();
     let meta_dir_owned = meta_dir.to_path_buf();
     let minecraft_dir_owned = invocation.working_dir.clone();
-    let instance_dir_owned = instances_dir.join(&config.name);
+    let instance_dir_owned = instances_dir.join(&name);
     let post_exit_command = config.post_exit_command.clone();
     let config_for_post_exit = config.clone();
     let invocation_for_post_exit = invocation.clone();
@@ -1114,9 +1115,11 @@ pub async fn launch(
                 level: tracing::Level::ERROR,
                 message: match code {
                     Some(code) => {
-                        format!("Minecraft '{name_for_task}' crashed with exit code {code}")
+                        format!("Minecraft '{display_name}' crashed with exit code {code}")
                     }
-                    None => format!("Minecraft '{name_for_task}' crashed without an exit code"),
+                    None => {
+                        format!("Minecraft '{display_name}' crashed without an exit code")
+                    }
                 },
                 pushed_at: std::time::Instant::now(),
             });

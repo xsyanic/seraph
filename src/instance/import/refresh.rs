@@ -142,8 +142,9 @@ pub async fn prepare(
     instance: &InstanceConfig,
     target: VersionInfo,
 ) -> Result<RefreshPlan, String> {
-    crate::instance::manager::validate_name(&instance.name).map_err(|error| error.to_string())?;
-    if crate::instance::runtime::is_active(&instance.name) {
+    let dir_name = instance.dir_name().to_owned();
+    crate::instance::manager::validate_name(&dir_name).map_err(|error| error.to_string())?;
+    if crate::instance::runtime::is_active(&dir_name) {
         return Err("Stop the instance before changing its modpack".to_owned());
     }
     let source = instance
@@ -160,7 +161,7 @@ pub async fn prepare(
         .version(&source.version_id)
         .await
         .map_err(|error| error.to_string())?;
-    let live = manager.instances_dir.join(&instance.name);
+    let live = manager.instances_dir.join(&dir_name);
     let needed = directory_size(&live)
         .saturating_add(
             target
@@ -193,13 +194,13 @@ pub async fn prepare(
     let staged_config = super::execute_import(&summary, &staging_manager)
         .await
         .map_err(|error| error.to_string())?;
-    let imported = staging_manager.instances_dir.join(&staged_config.name);
+    let imported = staging_manager.instances_dir.join(staged_config.dir_name());
     let new_owned = PackState::load(&InstancePaths::new(&imported))
         .ok_or_else(|| "The staged pack did not record its owned files".to_owned())?
         .files
         .into_iter()
         .collect::<HashSet<_>>();
-    let staged_instance = staging_manager.instances_dir.join(&instance.name);
+    let staged_instance = staging_manager.instances_dir.join(&dir_name);
     if imported != staged_instance {
         let aliases_source = crate::instance::manager::paths_alias(&imported, &staged_instance)
             .map_err(|error| error.to_string())?;
@@ -240,9 +241,9 @@ pub fn apply(
     plan: RefreshPlan,
     replace_conflicts: &HashSet<PathBuf>,
 ) -> Result<InstanceConfig, String> {
-    crate::instance::manager::validate_name(&plan.instance.name)
-        .map_err(|error| error.to_string())?;
-    if crate::instance::runtime::is_active(&plan.instance.name) {
+    let dir_name = plan.instance.dir_name().to_owned();
+    crate::instance::manager::validate_name(&dir_name).map_err(|error| error.to_string())?;
+    if crate::instance::runtime::is_active(&dir_name) {
         return Err("Stop the instance before changing its modpack".to_owned());
     }
     let live = plan
@@ -250,10 +251,10 @@ pub fn apply(
         .path()
         .parent()
         .ok_or_else(|| "Invalid refresh staging path".to_owned())?
-        .join(&plan.instance.name);
+        .join(&dir_name);
     let _instance_lock = crate::instance::runtime::lock_instance(
         live.parent().ok_or("Invalid instance root")?,
-        &plan.instance.name,
+        &dir_name,
     )
     .map_err(|error| error.to_string())?;
     let manager = InstanceManager::new(
@@ -261,10 +262,10 @@ pub fn apply(
         &plan.meta_dir,
     );
     let _config_lock = manager
-        .config_lock(&plan.instance.name)
+        .config_lock(&dir_name)
         .map_err(|error| error.to_string())?;
     let mut config = manager
-        .load_one(&plan.instance.name)
+        .load_by_dir(&dir_name)
         .map_err(|error| error.to_string())?;
     if config.created != plan.instance.created || config.modpack_source != plan.previous_source {
         return Err("The instance or its modpack changed while this update was being reviewed; prepare the update again".to_owned());
@@ -306,7 +307,7 @@ pub fn apply(
         replace_conflicts,
     )?;
 
-    let backup = live.with_file_name(format!(".{}.rmcl-backup", plan.instance.name));
+    let backup = live.with_file_name(format!(".{dir_name}.rmcl-backup"));
     match std::fs::symlink_metadata(&backup) {
         Ok(_) => {
             return Err(format!(

@@ -94,6 +94,7 @@ async fn discovery_icon_cache_reuses_only_the_matching_provider_project() {
 fn instance(name: &str, version: &str) -> InstanceConfig {
     InstanceConfig {
         name: name.to_string(),
+        dir_name: String::new(),
         game_version: version.to_string(),
         loader: ModLoader::Fabric,
         loader_version: None,

@@ -133,6 +133,7 @@ fn job(name: &str) -> ReconcileJob {
     ReconcileJob {
         instance: InstanceConfig {
             name: name.to_owned(),
+            dir_name: String::new(),
             game_version: "1.21.1".to_owned(),
             loader: crate::instance::ModLoader::Fabric,
             loader_version: None,

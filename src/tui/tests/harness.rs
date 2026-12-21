@@ -147,6 +147,7 @@ impl UiHarness {
     pub fn add_instance(&mut self, name: &str) {
         let config = InstanceConfig {
             name: name.to_owned(),
+            dir_name: name.to_owned(),
             game_version: "1.21.1".to_owned(),
             loader: ModLoader::Fabric,
             loader_version: Some("0.16.14".to_owned()),

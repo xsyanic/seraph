@@ -61,7 +61,18 @@ impl InstanceManager {
     ) -> Result<InstanceConfig, InstanceError> {
         validate_name(name)?;
 
-        let instance_dir = self.instances_dir.join(name);
+        if self.instances_dir.exists()
+            && self
+                .load_all()
+                .iter()
+                .any(|existing| existing.name == name)
+        {
+            tracing::warn!("Cannot create instance '{}': name already exists", name);
+            return Err(InstanceError::AlreadyExists(name.to_string()));
+        }
+
+        let dir_name = self.unique_dir_name(name)?;
+        let instance_dir = self.instances_dir.join(&dir_name);
         tracing::info!(
             "Creating instance '{}' (Minecraft {}, loader {}, loader_version={})",
             name,
@@ -90,7 +101,14 @@ impl InstanceManager {
         }
 
         let result = self
-            .create_inner(name, game_version, loader, loader_version, &instance_dir)
+            .create_inner(
+                name,
+                &dir_name,
+                game_version,
+                loader,
+                loader_version,
+                &instance_dir,
+            )
             .await;
 
         if result.is_err() {
@@ -118,6 +136,7 @@ impl InstanceManager {
     async fn create_inner(
         &self,
         name: &str,
+        dir_name: &str,
         game_version: &str,
         loader: ModLoader,
         loader_version: Option<&str>,
@@ -268,6 +287,7 @@ impl InstanceManager {
         let defaults = &settings.defaults;
         let config = InstanceConfig {
             name: name.to_string(),
+            dir_name: dir_name.to_string(),
             game_version: game_version.to_string(),
             loader,
             loader_version: loader_version.map(String::from),
@@ -298,9 +318,10 @@ impl InstanceManager {
     }
 
     pub async fn repair_runtime_cache(&self, config: &InstanceConfig) -> Result<(), InstanceError> {
-        validate_name(&config.name)?;
+        let dir_name = config.dir_name();
+        validate_name(dir_name)?;
         let settings = crate::config::SETTINGS.read().clone();
-        let instance_dir = std::path::absolute(self.instances_dir.join(&config.name))?;
+        let instance_dir = std::path::absolute(self.instances_dir.join(dir_name))?;
         let minecraft_dir = instance_dir.join(crate::storage::MINECRAFT_DIR_NAME);
         std::fs::create_dir_all(&minecraft_dir)?;
         let environment = crate::instance::java::merge_environment(
@@ -459,21 +480,32 @@ impl InstanceManager {
 
     pub fn delete(&self, name: &str) -> Result<(), InstanceError> {
         validate_name(name)?;
-        if crate::instance::runtime::is_active(name) {
-            return Err(InstanceError::InstanceRunning(name.to_owned()));
+        let dir_name = self.resolve_dir_name(name)?;
+        self.delete_by_dir(&dir_name)
+    }
+
+    pub fn delete_by_dir(&self, dir_name: &str) -> Result<(), InstanceError> {
+        validate_name(dir_name)?;
+        if crate::instance::runtime::is_active(dir_name) {
+            return Err(InstanceError::InstanceRunning(dir_name.to_owned()));
         }
-        let _lock = crate::instance::runtime::lock_instance(&self.instances_dir, name)?;
-        let _config_lock = self.config_lock(name)?;
-        let instance_dir = self.instances_dir.join(name);
+        let _lock = crate::instance::runtime::lock_instance(&self.instances_dir, dir_name)?;
+        let _config_lock = self.config_lock(dir_name)?;
+        let instance_dir = self.instances_dir.join(dir_name);
         if !instance_dir.exists() {
             tracing::warn!(
                 "Cannot delete missing instance '{}': {}",
-                name,
+                dir_name,
                 instance_dir.display()
             );
-            return Err(InstanceError::NotFound(name.to_string()));
+            return Err(InstanceError::NotFound(dir_name.to_string()));
         }
-        tracing::info!("Deleting instance '{}' at {}", name, instance_dir.display());
+        let display_name = self.load_by_dir(dir_name).ok().map(|config| config.name);
+        tracing::info!(
+            "Deleting instance '{}' at {}",
+            dir_name,
+            instance_dir.display()
+        );
         if let Err(e) = std::fs::remove_dir_all(&instance_dir) {
             tracing::error!(
                 "Failed to delete instance directory {}: {}",
@@ -482,17 +514,29 @@ impl InstanceManager {
             );
             return Err(e.into());
         }
-        if let Err(e) = crate::instance::desktop::remove(name) {
-            tracing::warn!("Failed to remove desktop shortcut for '{}': {}", name, e);
+        if let Some(display_name) = display_name.as_deref()
+            && let Err(e) = crate::instance::desktop::remove(display_name)
+        {
+            tracing::warn!(
+                "Failed to remove desktop shortcut for '{}': {}",
+                display_name,
+                e
+            );
+        }
+        if display_name.as_deref() != Some(dir_name)
+            && let Err(e) = crate::instance::desktop::remove(dir_name)
+        {
+            tracing::warn!(
+                "Failed to remove desktop shortcut for '{}': {}",
+                dir_name,
+                e
+            );
         }
         Ok(())
     }
 
     pub fn rename(&self, old_name: &str, new_name: &str) -> Result<(), InstanceError> {
         validate_name(old_name)?;
-        if crate::instance::runtime::is_active(old_name) {
-            return Err(InstanceError::InstanceRunning(old_name.to_owned()));
-        }
         let new_name = new_name.trim();
         if new_name.is_empty() {
             tracing::warn!("Cannot rename instance '{}': new name is empty", old_name);
@@ -500,73 +544,48 @@ impl InstanceManager {
                 "Name cannot be empty".to_string(),
             ));
         }
-        if old_name == new_name {
-            tracing::debug!("Ignoring no-op instance rename '{}'", old_name);
-            return Ok(());
+        validate_name(new_name)?;
+        let dir_name = self.resolve_dir_name(old_name)?;
+        self.rename_by_dir(&dir_name, new_name)
+    }
+
+    pub fn rename_by_dir(&self, dir_name: &str, new_name: &str) -> Result<(), InstanceError> {
+        validate_name(dir_name)?;
+        if crate::instance::runtime::is_active(dir_name) {
+            return Err(InstanceError::InstanceRunning(dir_name.to_owned()));
+        }
+        let new_name = new_name.trim();
+        if new_name.is_empty() {
+            tracing::warn!("Cannot rename instance '{}': new name is empty", dir_name);
+            return Err(InstanceError::InvalidName(
+                "Name cannot be empty".to_string(),
+            ));
         }
         validate_name(new_name)?;
-        let _old_lock = crate::instance::runtime::lock_instance(&self.instances_dir, old_name)?;
-        let old_dir = self.instances_dir.join(old_name);
-        let new_dir = self.instances_dir.join(new_name);
-        if !old_dir.exists() {
-            tracing::warn!(
-                "Cannot rename missing instance '{}': {}",
-                old_name,
-                old_dir.display()
-            );
-            return Err(InstanceError::NotFound(old_name.to_string()));
+        let _lock = crate::instance::runtime::lock_instance(&self.instances_dir, dir_name)?;
+        let _config_lock = self.config_lock(dir_name)?;
+        let mut config = self.load_by_dir(dir_name)?;
+        if config.name == new_name {
+            tracing::debug!("Ignoring no-op instance rename '{}'", new_name);
+            return Ok(());
         }
-        let aliases_source = paths_alias(&old_dir, &new_dir)?;
-        let _new_lock = if aliases_source {
-            None
-        } else {
-            Some(crate::instance::runtime::lock_instance(
-                &self.instances_dir,
-                new_name,
-            )?)
-        };
-        if std::fs::symlink_metadata(&new_dir).is_ok() && !aliases_source {
+        if self
+            .load_all()
+            .iter()
+            .any(|other| other.dir_name() != dir_name && other.name == new_name)
+        {
             tracing::warn!(
-                "Cannot rename instance '{}' to '{}': destination exists at {}",
-                old_name,
-                new_name,
-                new_dir.display()
+                "Cannot rename instance '{}' to '{}': name already exists",
+                config.name,
+                new_name
             );
             return Err(InstanceError::AlreadyExists(new_name.to_string()));
         }
-        let _old_config_lock = self.config_lock(old_name)?;
-        let _new_config_lock = if aliases_source {
-            None
-        } else {
-            Some(self.config_lock(new_name)?)
-        };
-        let mut config = self.load_one(old_name)?;
+        let old_name = config.name.clone();
         config.name = new_name.to_owned();
-        let json = serde_json::to_vec_pretty(&config)?;
         tracing::info!("Renaming instance '{}' to '{}'", old_name, new_name);
-        if let Err(e) = rename_path(&old_dir, &new_dir, aliases_source) {
-            tracing::error!(
-                "Failed to rename instance directory {} to {}: {}",
-                old_dir.display(),
-                new_dir.display(),
-                e
-            );
-            return Err(e.into());
-        }
-
-        let config_path = new_dir.join("instance.json");
-        if let Err(error) = crate::storage::write_atomic(&config_path, &json) {
-            if let Err(rollback_error) = rename_path(&new_dir, &old_dir, aliases_source) {
-                tracing::error!(
-                    "Failed to roll back instance rename from {} to {}: {}",
-                    new_dir.display(),
-                    old_dir.display(),
-                    rollback_error
-                );
-            }
-            return Err(error.into());
-        }
-        if let Err(e) = crate::instance::desktop::rename(old_name, &config) {
+        self.save_unlocked(&config)?;
+        if let Err(e) = crate::instance::desktop::rename(&old_name, &config) {
             tracing::warn!("Failed to rename desktop shortcut: {}", e);
         }
 
@@ -615,7 +634,10 @@ impl InstanceManager {
             };
             match serde_json::from_str::<InstanceConfig>(&contents) {
                 Ok(mut config) => {
-                    config.name = directory_name;
+                    if config.name.trim().is_empty() {
+                        config.name = directory_name.clone();
+                    }
+                    config.dir_name = directory_name;
                     instances.push(config);
                 }
                 Err(e) => {
@@ -627,26 +649,52 @@ impl InstanceManager {
         instances
     }
 
-    pub fn load_one(&self, name: &str) -> Result<InstanceConfig, InstanceError> {
+    pub fn resolve_dir_name(&self, name: &str) -> Result<String, InstanceError> {
         validate_name(name)?;
+        if !self.instances_dir.exists() {
+            return Err(InstanceError::NotFound(name.to_string()));
+        }
+        let mut instances = self.load_all();
+        instances.sort_by(|a, b| a.dir_name().cmp(b.dir_name()));
+        if let Some(exact_dir_match) = instances
+            .iter()
+            .find(|instance| instance.name == name && instance.dir_name() == name)
+        {
+            return Ok(exact_dir_match.dir_name().to_owned());
+        }
+        if let Some(name_match) = instances.iter().find(|instance| instance.name == name) {
+            return Ok(name_match.dir_name().to_owned());
+        }
+        if self.instances_dir.join(name).join("instance.json").exists() {
+            return Ok(name.to_owned());
+        }
+        Err(InstanceError::NotFound(name.to_string()))
+    }
 
-        let config_path = self.instances_dir.join(name).join("instance.json");
+    pub fn load_by_dir(&self, dir_name: &str) -> Result<InstanceConfig, InstanceError> {
+        validate_name(dir_name)?;
+
+        let config_path = self.instances_dir.join(dir_name).join("instance.json");
         if !config_path.exists() {
             tracing::debug!(
                 "Instance '{}' config is missing at {}",
-                name,
+                dir_name,
                 config_path.display()
             );
-            return Err(InstanceError::NotFound(name.to_string()));
+            return Err(InstanceError::NotFound(dir_name.to_string()));
         }
 
-        tracing::debug!("Loading instance '{}' from {}", name, config_path.display());
+        tracing::debug!(
+            "Loading instance '{}' from {}",
+            dir_name,
+            config_path.display()
+        );
         let contents = match std::fs::read_to_string(&config_path) {
             Ok(contents) => contents,
             Err(e) => {
                 tracing::error!(
                     "Failed to read instance '{}' config {}: {}",
-                    name,
+                    dir_name,
                     config_path.display(),
                     e
                 );
@@ -655,13 +703,16 @@ impl InstanceManager {
         };
         match serde_json::from_str::<InstanceConfig>(&contents) {
             Ok(mut config) => {
-                config.name = name.to_owned();
+                if config.name.trim().is_empty() {
+                    config.name = dir_name.to_owned();
+                }
+                config.dir_name = dir_name.to_owned();
                 Ok(config)
             }
             Err(e) => {
                 tracing::error!(
                     "Failed to parse instance '{}' config {}: {}",
-                    name,
+                    dir_name,
                     config_path.display(),
                     e
                 );
@@ -670,10 +721,39 @@ impl InstanceManager {
         }
     }
 
+    pub fn load_one(&self, name: &str) -> Result<InstanceConfig, InstanceError> {
+        let dir_name = self.resolve_dir_name(name)?;
+        self.load_by_dir(&dir_name)
+    }
+
+    fn unique_dir_name(&self, base: &str) -> Result<String, InstanceError> {
+        validate_name(base)?;
+        if !self.instances_dir.join(base).exists() {
+            return Ok(base.to_owned());
+        }
+        let mut n = 2usize;
+        loop {
+            let suffix = format!(" ({n})");
+            let max_base_bytes = 64usize.saturating_sub(suffix.len());
+            let mut end = base.len().min(max_base_bytes);
+            while end > 0 && !base.is_char_boundary(end) {
+                end -= 1;
+            }
+            let prefix = base[..end].trim_end_matches([' ', '.']);
+            let prefix = if prefix.is_empty() { "instance" } else { prefix };
+            let candidate = format!("{prefix}{suffix}");
+            if validate_name(&candidate).is_ok() && !self.instances_dir.join(&candidate).exists() {
+                return Ok(candidate);
+            }
+            n += 1;
+        }
+    }
+
     pub fn save(&self, instance: &InstanceConfig) -> Result<(), InstanceError> {
-        let _lock = self.config_lock(&instance.name)?;
+        let dir_name = instance.dir_name();
+        let _lock = self.config_lock(dir_name)?;
         let mut instance = instance.clone();
-        match self.load_one(&instance.name) {
+        match self.load_by_dir(dir_name) {
             Ok(current) => {
                 instance.last_played = instance.last_played.max(current.last_played);
                 // Selection changes must commit with their corresponding filesystem payload.
@@ -687,11 +767,11 @@ impl InstanceManager {
 
     pub(crate) fn save_config_sync_profile(
         &self,
-        name: &str,
+        dir_name: &str,
         profile: Option<String>,
     ) -> Result<InstanceConfig, InstanceError> {
-        let _lock = self.config_lock(name)?;
-        let mut config = self.load_one(name)?;
+        let _lock = self.config_lock(dir_name)?;
+        let mut config = self.load_by_dir(dir_name)?;
         config.config_sync_profile = profile;
         self.save_unlocked(&config)?;
         Ok(config)
@@ -712,10 +792,11 @@ impl InstanceManager {
     }
 
     fn save_unlocked(&self, instance: &InstanceConfig) -> Result<(), InstanceError> {
-        validate_name(&instance.name)?;
-        let instance_dir = self.instances_dir.join(&instance.name);
+        let dir_name = instance.dir_name();
+        validate_name(dir_name)?;
+        let instance_dir = self.instances_dir.join(dir_name);
         if !instance_dir.is_dir() {
-            return Err(InstanceError::NotFound(instance.name.clone()));
+            return Err(InstanceError::NotFound(dir_name.to_owned()));
         }
         let config_path = instance_dir.join("instance.json");
         let json = serde_json::to_string_pretty(instance)?;
@@ -728,11 +809,11 @@ impl InstanceManager {
         Ok(())
     }
 
-    pub fn touch_last_played(&self, name: &str) -> Result<(), InstanceError> {
-        let _lock = self.config_lock(name)?;
-        let mut config = self.load_one(name)?;
+    pub fn touch_last_played(&self, dir_name: &str) -> Result<(), InstanceError> {
+        let _lock = self.config_lock(dir_name)?;
+        let mut config = self.load_by_dir(dir_name)?;
         config.last_played = Some(chrono::Utc::now());
-        tracing::debug!("Updating last_played for '{}'", name);
+        tracing::debug!("Updating last_played for '{}'", dir_name);
         self.save_unlocked(&config)
     }
 }

@@ -82,7 +82,7 @@ impl App {
                 update.completed.take()
             });
             if let Some(instance) = completed_modpack {
-                let name = instance.name.clone();
+                let name = instance.dir_name().to_owned();
                 self.instances_state
                     .replace_instance(&name, instance.clone());
                 self.instances_state.modpack_updates.remove(&name);
@@ -261,7 +261,7 @@ impl App {
         let Some(instance) = self.instances_state.selected_instance() else {
             return true;
         };
-        let instance_name = instance.name.clone();
+        let instance_name = instance.dir_name().to_owned();
         let paths = crate::storage::InstancePaths::new(
             self.instance_manager.instances_dir.join(&instance_name),
         );
@@ -304,7 +304,7 @@ impl App {
         let key = self.instances_state.selected_instance().map(|instance| {
             super::app::InstanceContentKey {
                 root: self.instance_manager.instances_dir.clone(),
-                name: instance.name.clone(),
+                name: instance.dir_name().to_owned(),
                 created: instance.created,
                 game_version: instance.game_version.clone(),
                 loader: instance.loader,
@@ -321,7 +321,7 @@ impl App {
         self.cached_instance_content.retain(|cached, _| {
             cached.root == self.instance_manager.instances_dir
                 && self.instances_state.instances.iter().any(|instance| {
-                    instance.name == cached.name
+                    instance.dir_name() == cached.name
                         && instance.created == cached.created
                         && instance.game_version == cached.game_version
                         && instance.loader == cached.loader
@@ -349,7 +349,7 @@ impl App {
         self.provider_conflict = None;
         if let Some(instance) = self.instances_state.selected_instance() {
             let minecraft = crate::storage::InstancePaths::new(
-                self.instance_manager.instances_dir.join(&instance.name),
+                self.instance_manager.instances_dir.join(instance.dir_name()),
             )
             .minecraft();
             let empty = crate::instance::ContentManifest::default();
@@ -376,7 +376,7 @@ impl App {
             self.content_manifest = None;
             return;
         };
-        let instance_id = (instance.name.clone(), instance.created);
+        let instance_id = (instance.dir_name().to_owned(), instance.created);
         if !changed && self.reconciliation_for.as_ref() == Some(&instance_id) {
             return;
         }
@@ -403,13 +403,13 @@ impl App {
         let result = match crate::instance::content::reconcile::PENDING_RECONCILIATIONS.lock() {
             Ok(mut results) => {
                 results.retain(|result| {
-                    result.instance_name != selected.name
+                    result.instance_name != selected.dir_name()
                         || result.instance_created == selected.created
                 });
                 results
                     .iter()
                     .position(|result| {
-                        result.instance_name == selected.name
+                        result.instance_name == selected.dir_name()
                             && result.instance_created == selected.created
                     })
                     .map(|index| results.remove(index))
@@ -429,7 +429,7 @@ impl App {
                 error
             );
             let path = crate::storage::InstancePaths::new(
-                self.instance_manager.instances_dir.join(&selected.name),
+                self.instance_manager.instances_dir.join(selected.dir_name()),
             )
             .content_manifest();
             result.manifest = match crate::instance::ContentManifest::load(&path) {
@@ -439,7 +439,7 @@ impl App {
                     let Some((name, manifest)) = &self.content_manifest else {
                         return;
                     };
-                    if name != &selected.name {
+                    if name != selected.dir_name() {
                         return;
                     }
                     manifest.clone()
@@ -447,7 +447,7 @@ impl App {
             };
         }
         let minecraft_dir = crate::storage::InstancePaths::new(
-            self.instance_manager.instances_dir.join(&selected.name),
+            self.instance_manager.instances_dir.join(selected.dir_name()),
         )
         .minecraft();
         self.mods_state.apply_manifest(
@@ -521,7 +521,7 @@ impl App {
         if self
             .instances_state
             .selected_instance()
-            .is_none_or(|instance| instance.name != *instance_name)
+            .is_none_or(|instance| instance.dir_name() != instance_name.as_str())
         {
             return;
         }
@@ -571,7 +571,7 @@ impl App {
                             && pending.snapshot.applies_to(selected)
                     })
                     .map(|index| pending.remove(index));
-                pending.retain(|pending| pending.instance_name != selected.name);
+                pending.retain(|pending| pending.instance_name != selected.dir_name());
                 latest
             }
             Err(_) => return,
@@ -601,7 +601,9 @@ impl App {
             .and_then(|(name, snapshot)| {
                 self.instances_state
                     .selected_instance()
-                    .filter(|instance| instance.name == *name && snapshot.applies_to(instance))
+                    .filter(|instance| {
+                        instance.dir_name() == name.as_str() && snapshot.applies_to(instance)
+                    })
                     .map(|_| snapshot)
             });
         self.mods_state.apply_update_snapshot(snapshot);
@@ -626,7 +628,7 @@ impl App {
         if self
             .instances_state
             .selected_instance()
-            .is_none_or(|instance| instance.name != *instance_name)
+            .is_none_or(|instance| instance.dir_name() != instance_name.as_str())
         {
             return;
         }
@@ -892,7 +894,7 @@ impl App {
                 Err(error) => {
                     progress::clear();
                     if let Ok(mut failed) = FAILED_INSTANCE_SETTINGS_UPDATES.lock() {
-                        failed.push(previous.name.clone());
+                        failed.push(previous.dir_name().to_owned());
                     }
                     error_buffer::push_error(error_buffer::ErrorEvent {
                         id: 0,
@@ -1124,7 +1126,7 @@ impl App {
             return;
         };
 
-        match self.instance_manager.load_one(name) {
+        match self.instance_manager.load_by_dir(name) {
             Ok(config) => {
                 self.instances_state.replace_instance(name, config);
             }
@@ -1150,13 +1152,13 @@ impl App {
 
         if self
             .pending_instance_settings_updates
-            .contains(&instance.name)
+            .contains(instance.dir_name())
         {
             error_buffer::push_message(tracing::Level::WARN, RUNTIME_UPDATE_PENDING_MESSAGE);
             return;
         }
 
-        let instance = match self.instance_manager.load_one(&instance.name) {
+        let instance = match self.instance_manager.load_by_dir(instance.dir_name()) {
             Ok(config) => config,
             Err(e) => {
                 error_buffer::push_error(error_buffer::ErrorEvent {
@@ -1169,17 +1171,18 @@ impl App {
             }
         };
 
+        let dir_name = instance.dir_name().to_owned();
         let can_launch = matches!(
-            runtime::get(&instance.name),
+            runtime::get(&dir_name),
             None | Some(runtime::RunState::Crashed(_))
         );
         if !can_launch {
             return;
         }
-        runtime::remove(&instance.name);
-        crate::instance::logs::live::clear(&instance.name);
+        runtime::remove(&dir_name);
+        crate::instance::logs::live::clear(&dir_name);
 
-        runtime::set_state(&instance.name, runtime::RunState::Authenticating);
+        runtime::set_state(&dir_name, runtime::RunState::Authenticating);
 
         let instances_dir = self.instance_manager.instances_dir.clone();
         let meta_dir = self.instance_manager.meta_dir.clone();
@@ -1194,7 +1197,7 @@ impl App {
             .await
             {
                 tracing::error!("Failed to launch '{}': {}", instance.name, e);
-                runtime::remove(&instance.name);
+                runtime::remove(&dir_name);
             }
         });
     }
@@ -1239,29 +1242,29 @@ impl App {
         config: crate::instance::InstanceConfig,
         settings_update: bool,
     ) {
+        let dir_name = config.dir_name().to_owned();
         let config = self
             .instance_manager
-            .load_one(&config.name)
+            .load_by_dir(&dir_name)
             .unwrap_or(config);
         if settings_update {
-            self.pending_instance_settings_updates.remove(&config.name);
+            self.pending_instance_settings_updates.remove(&dir_name);
             if let Some(state) = self.instance_settings.as_mut()
-                && state.runtime_update_pending_for(&config.name)
+                && state.runtime_update_pending_for(&dir_name)
             {
                 let desktop = crate::instance::desktop::exists(&config.name);
                 state.mark_saved(&config, desktop);
             }
         }
-        self.forget_instance_content(&config.name);
+        self.forget_instance_content(&dir_name);
         widgets::instances::spawn_modpack_update_check(&config);
         if self
             .instances_state
             .instances
             .iter()
-            .any(|instance| instance.name == config.name)
+            .any(|instance| instance.dir_name() == dir_name)
         {
-            let name = config.name.clone();
-            self.instances_state.replace_instance(&name, config);
+            self.instances_state.replace_instance(&dir_name, config);
         } else {
             self.instances_state.add_instance(config);
         }
@@ -1288,128 +1291,23 @@ impl App {
 
     pub(super) fn rename_instance(
         &mut self,
-        old_name: &str,
+        dir_name: &str,
         new_name: &str,
     ) -> Result<(), crate::instance::manager::InstanceError> {
         let trimmed = new_name.trim();
-        if trimmed.is_empty() || trimmed == old_name {
-            return self.instance_manager.rename(old_name, new_name);
-        }
-        crate::instance::manager::validate_name(old_name)?;
-        crate::instance::manager::validate_name(trimmed)?;
-        let old_dir = self.instance_manager.instances_dir.join(old_name);
-        let paused = self.pause_instance_watches(&old_dir);
-        match self.instance_manager.rename(old_name, new_name) {
-            Ok(()) => {
-                if let Some(inst) = self
-                    .instances_state
-                    .instances
-                    .iter_mut()
-                    .find(|i| i.name == old_name)
-                {
-                    inst.name = trimmed.to_owned();
-                }
-                self.forget_instance_content(old_name);
-                let new_dir = self.instance_manager.instances_dir.join(trimmed);
-                self.restore_edited_config_watches(
-                    paused.edited_configs,
-                    Some((&old_dir, &new_dir)),
-                );
-                Ok(())
+        self.instance_manager.rename_by_dir(dir_name, new_name)?;
+        if let Some(inst) = self
+            .instances_state
+            .instances
+            .iter_mut()
+            .find(|i| i.dir_name() == dir_name)
+        {
+            if inst.dir_name.is_empty() {
+                inst.dir_name = dir_name.to_owned();
             }
-            Err(error) => {
-                self.restore_instance_watches(paused);
-                Err(error)
-            }
+            inst.name = trimmed.to_owned();
         }
-    }
-
-    fn pause_instance_watches(&mut self, old_dir: &std::path::Path) -> PausedInstanceWatches {
-        let mut content = Vec::new();
-        let active_lists = [
-            &mut self.mods_state,
-            &mut self.resource_packs_state,
-            &mut self.shaders_state,
-            &mut self.worlds_state,
-            &mut self.world_datapacks_state,
-        ];
-        for (slot, state) in active_lists.into_iter().enumerate() {
-            if state
-                .watched_dir()
-                .is_some_and(|dir| path_within_dir(dir, old_dir))
-                && let Some(dir) = state.stop_watching()
-            {
-                content.push((None, slot, dir));
-            }
-        }
-        for (key, cached) in &mut self.cached_instance_content {
-            for (slot, state) in cached.content_lists_mut().into_iter().enumerate() {
-                if state
-                    .watched_dir()
-                    .is_some_and(|dir| path_within_dir(dir, old_dir))
-                    && let Some(dir) = state.stop_watching()
-                {
-                    content.push((Some(key.clone()), slot, dir));
-                }
-            }
-        }
-        let mut edited_configs = Vec::new();
-        let mut idx = 0;
-        while idx < self.edited_config_watches.len() {
-            if path_within_dir(&self.edited_config_watches[idx].path, old_dir) {
-                let watch = self.edited_config_watches.swap_remove(idx);
-                edited_configs.push(watch.path);
-            } else {
-                idx += 1;
-            }
-        }
-        PausedInstanceWatches {
-            content,
-            edited_configs,
-        }
-    }
-
-    fn restore_instance_watches(&mut self, paused: PausedInstanceWatches) {
-        for (key, slot, dir) in paused.content {
-            let state = match key {
-                None => match slot {
-                    0 => Some(&mut self.mods_state),
-                    1 => Some(&mut self.resource_packs_state),
-                    2 => Some(&mut self.shaders_state),
-                    3 => Some(&mut self.worlds_state),
-                    4 => Some(&mut self.world_datapacks_state),
-                    _ => None,
-                },
-                Some(ref key) => self
-                    .cached_instance_content
-                    .get_mut(key)
-                    .and_then(|cached| cached.content_lists_mut().into_iter().nth(slot)),
-            };
-            if let Some(state) = state {
-                state.watch_dir(dir);
-            }
-        }
-        self.restore_edited_config_watches(paused.edited_configs, None);
-    }
-
-    fn restore_edited_config_watches(
-        &mut self,
-        paths: Vec<std::path::PathBuf>,
-        relocate: Option<(&std::path::Path, &std::path::Path)>,
-    ) {
-        for path in paths {
-            let target = if let Some((old_dir, new_dir)) = relocate {
-                relocate_path(&path, old_dir, new_dir).unwrap_or(path)
-            } else {
-                path
-            };
-            if let Err(error) = self.watch_edited_config(&target) {
-                tracing::warn!(
-                    "Failed to restore edited file watch for {}: {error}",
-                    target.display()
-                );
-            }
-        }
+        Ok(())
     }
 
     pub(super) fn forget_instance_content(&mut self, instance_name: &str) {
@@ -1441,7 +1339,7 @@ impl App {
     fn drain_pending_last_played(&mut self) {
         for (name, time) in crate::instance::runtime::drain_last_played() {
             for inst in &mut self.instances_state.instances {
-                if inst.name == name {
+                if inst.dir_name() == name {
                     inst.last_played = Some(time);
                     break;
                 }
@@ -1456,55 +1354,6 @@ impl App {
             self.screenshots_state.set_protocol(idx, proto);
         }
     }
-}
-
-struct PausedInstanceWatches {
-    content: Vec<(
-        Option<super::app::InstanceContentKey>,
-        usize,
-        std::path::PathBuf,
-    )>,
-    edited_configs: Vec<std::path::PathBuf>,
-}
-
-fn strip_dir_prefix(path: &std::path::Path, dir: &std::path::Path) -> Option<std::path::PathBuf> {
-    let abs_path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let abs_dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
-    if let Ok(rel) = abs_path.strip_prefix(&abs_dir) {
-        return Some(rel.to_path_buf());
-    }
-    #[cfg(windows)]
-    {
-        use std::path::Component;
-        let mut path_components = abs_path.components();
-        for dir_component in abs_dir.components() {
-            let path_component = path_components.next()?;
-            let matches = match (path_component, dir_component) {
-                (Component::Normal(left), Component::Normal(right)) => {
-                    left.eq_ignore_ascii_case(right)
-                }
-                (left, right) => left == right,
-            };
-            if !matches {
-                return None;
-            }
-        }
-        Some(path_components.as_path().to_path_buf())
-    }
-    #[cfg(not(windows))]
-    None
-}
-
-fn path_within_dir(path: &std::path::Path, dir: &std::path::Path) -> bool {
-    strip_dir_prefix(path, dir).is_some()
-}
-
-fn relocate_path(
-    path: &std::path::Path,
-    old_dir: &std::path::Path,
-    new_dir: &std::path::Path,
-) -> Option<std::path::PathBuf> {
-    strip_dir_prefix(path, old_dir).map(|rel| new_dir.join(rel))
 }
 
 pub(super) struct EditedConfigWatch {
@@ -1628,11 +1477,11 @@ async fn apply_instance_settings_update(
 ) -> color_eyre::Result<crate::instance::InstanceConfig> {
     manager.repair_runtime_cache(&updated).await?;
 
-    if crate::instance::runtime::is_active(&previous.name) {
+    if crate::instance::runtime::is_active(previous.dir_name()) {
         color_eyre::eyre::bail!("instance started while its runtime was being updated");
     }
 
-    let current = manager.load_one(&previous.name)?;
+    let current = manager.load_by_dir(previous.dir_name())?;
     updated = merge_instance_settings(previous, &updated, current);
     manager.save(&updated)?;
 

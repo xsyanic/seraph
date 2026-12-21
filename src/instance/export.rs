@@ -182,9 +182,13 @@ pub async fn scan_instance_export(
     manager: &InstanceManager,
     name: &str,
 ) -> ExportResult<ExportScan> {
-    let lock = Arc::new(super::runtime::lock_instance(&manager.instances_dir, name)?);
-    let config = manager.load_one(name)?;
-    let paths = crate::storage::InstancePaths::new(manager.instances_dir.join(name));
+    let dir_name = manager.resolve_dir_name(name)?;
+    let lock = Arc::new(super::runtime::lock_instance(
+        &manager.instances_dir,
+        &dir_name,
+    )?);
+    let config = manager.load_by_dir(&dir_name)?;
+    let paths = crate::storage::InstancePaths::new(manager.instances_dir.join(&dir_name));
     let root = paths.minecraft();
     // Dropping the awaiting future closes this channel, including when the popup aborts it.
     let (lifetime, receiver) = tokio::sync::oneshot::channel::<()>();
@@ -510,13 +514,18 @@ pub async fn prepare_instance_export(
     name: &str,
     options: &ExportOptions,
 ) -> ExportResult<ExportPlan> {
-    let lock = Arc::new(super::runtime::lock_instance(&manager.instances_dir, name)?);
-    let config = manager.load_one(name)?;
+    let dir_name = manager.resolve_dir_name(name)?;
+    let lock = Arc::new(super::runtime::lock_instance(
+        &manager.instances_dir,
+        &dir_name,
+    )?);
+    let config = manager.load_by_dir(&dir_name)?;
     let mut options = options.clone();
     options.game_version = config.game_version;
     options.loader = config.loader;
     options.loader_version = config.loader_version;
-    let root = crate::storage::InstancePaths::new(manager.instances_dir.join(name)).minecraft();
+    let root =
+        crate::storage::InstancePaths::new(manager.instances_dir.join(&dir_name)).minecraft();
     prepare(root, options, Some(lock)).await
 }
 

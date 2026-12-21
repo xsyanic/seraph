@@ -156,7 +156,7 @@ pub(crate) async fn reconcile(
     task: &ProgressTask,
     mut publish: impl FnMut(ReconcileResult),
 ) -> ReconcileResult {
-    let instance_name = instance.name;
+    let instance_name = instance.dir_name().to_owned();
     let instance_created = instance.created;
     task.set_action("Checking content");
     task.set_sub_action("Reading saved content index");

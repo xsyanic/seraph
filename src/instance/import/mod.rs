@@ -193,6 +193,7 @@ pub async fn execute_import(
             return Err(Box::new(error));
         }
     };
+    let dir_name = config.dir_name().to_owned();
     let result = async {
         match summary.format {
             PackFormat::CurseForge => curseforge::execute_import(summary, manager, &config).await?,
@@ -207,7 +208,7 @@ pub async fn execute_import(
                 files: owned_files(summary).await?,
             };
             state.save(&crate::storage::InstancePaths::new(
-                manager.instances_dir.join(&config.name),
+                manager.instances_dir.join(&dir_name),
             ))?;
         }
         Ok::<_, Box<dyn std::error::Error + Send + Sync>>(config)
@@ -215,7 +216,7 @@ pub async fn execute_import(
     .await;
     crate::feedback::progress::clear();
     if result.is_err() {
-        cleanup_failed_import(manager, &name);
+        cleanup_failed_import(manager, &dir_name);
     }
     result
 }

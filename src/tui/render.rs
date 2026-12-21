@@ -69,7 +69,7 @@ impl App {
                 .is_some_and(|instance| {
                     world.starts_with(
                         crate::storage::InstancePaths::new(
-                            self.instance_manager.instances_dir.join(&instance.name),
+                            self.instance_manager.instances_dir.join(instance.dir_name()),
                         )
                         .minecraft()
                         .join("saves"),

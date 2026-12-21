@@ -207,6 +207,7 @@ fn hook_fixture() -> (tempfile::TempDir, InstanceConfig, LaunchInvocation) {
     std::fs::create_dir_all(&minecraft).unwrap();
     let mut config = InstanceConfig {
         name: "Hook Test".to_owned(),
+        dir_name: String::new(),
         game_version: "1.21.1".to_owned(),
         loader: ModLoader::Vanilla,
         loader_version: None,
@@ -417,6 +418,7 @@ async fn migrate_legacy_loader_profile_skips_modern_with_inherits_from() {
 
     let config = InstanceConfig {
         name: "test".into(),
+        dir_name: String::new(),
         game_version: "1.20.1".into(),
         loader: ModLoader::Forge,
         loader_version: Some("47.2.0".into()),
@@ -472,6 +474,7 @@ async fn migrate_legacy_loader_profile_skips_fabric() {
 
     let config = InstanceConfig {
         name: "test".into(),
+        dir_name: String::new(),
         game_version: "1.20.1".into(),
         loader: ModLoader::Fabric,
         loader_version: Some("0.14.21".into()),

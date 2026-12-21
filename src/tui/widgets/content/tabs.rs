@@ -570,14 +570,14 @@ pub fn render(
 
     if tab == ContentTab::DataPacks {
         if let Some(instance) = instance {
-            if worlds_state.loaded_for.as_deref() != Some(instance.name.as_str()) {
+            if worlds_state.loaded_for.as_deref() != Some(instance.dir_name()) {
                 let saves = instances_dir
-                    .join(&instance.name)
+                    .join(instance.dir_name())
                     .join(crate::storage::MINECRAFT_DIR_NAME)
                     .join("saves");
                 worlds_state.start_load(
                     &saves,
-                    &instance.name,
+                    instance.dir_name(),
                     crate::instance::scan_one_world,
                     "",
                 );
@@ -616,8 +616,8 @@ pub fn render(
         | ContentTab::DataPacks => unreachable!(),
         ContentTab::Logs => {
             if let Some(instance) = instance {
-                if logs_state.loaded_for.as_deref() != Some(instance.name.as_str()) {
-                    logs_state.start_load(instances_dir, &instance.name);
+                if logs_state.loaded_for.as_deref() != Some(instance.dir_name()) {
+                    logs_state.start_load(instances_dir, instance.dir_name());
                 }
                 crate::tui::widgets::logs_viewer::render(
                     frame,
@@ -635,8 +635,8 @@ pub fn render(
         }
         ContentTab::Screenshots => {
             if let Some(instance) = instance {
-                if screenshots_state.loaded_for.as_deref() != Some(instance.name.as_str()) {
-                    screenshots_state.start_load(instances_dir, &instance.name);
+                if screenshots_state.loaded_for.as_deref() != Some(instance.dir_name()) {
+                    screenshots_state.start_load(instances_dir, instance.dir_name());
                 }
                 crate::tui::widgets::screenshots_grid::render(
                     frame,
@@ -655,7 +655,7 @@ pub fn render(
         ContentTab::Worlds => {
             if let Some(instance) = instance {
                 if let Some((_, world_path)) = open_world_datapacks {
-                    let cache_key = format!("{}:{world_path:?}", instance.name);
+                    let cache_key = format!("{}:{world_path:?}", instance.dir_name());
                     let content_dir = world_path.join("datapacks");
                     if world_datapacks_state.loaded_for.as_deref() != Some(cache_key.as_str()) {
                         world_datapacks_state.start_load(
@@ -688,14 +688,14 @@ pub fn render(
                     }
                     return;
                 }
-                if worlds_state.loaded_for.as_deref() != Some(instance.name.as_str()) {
+                if worlds_state.loaded_for.as_deref() != Some(instance.dir_name()) {
                     let content_dir = instances_dir
-                        .join(&instance.name)
+                        .join(instance.dir_name())
                         .join(crate::storage::MINECRAFT_DIR_NAME)
                         .join("saves");
                     worlds_state.start_load(
                         &content_dir,
-                        &instance.name,
+                        instance.dir_name(),
                         crate::instance::scan_one_world,
                         "",
                     );
@@ -744,12 +744,12 @@ fn render_downloadable(
         );
         return;
     };
-    if state.loaded_for.as_deref() != Some(instance.name.as_str()) {
+    if state.loaded_for.as_deref() != Some(instance.dir_name()) {
         let content_dir = instances_dir
-            .join(&instance.name)
+            .join(instance.dir_name())
             .join(crate::storage::MINECRAFT_DIR_NAME)
             .join(tab.directory);
-        state.start_load(&content_dir, &instance.name, tab.scanner, tab.extension);
+        state.start_load(&content_dir, instance.dir_name(), tab.scanner, tab.extension);
         state.watch_dir(content_dir);
     }
     if mode == ContentMode::Discover {
@@ -1770,7 +1770,7 @@ pub fn title(
                 Layout::horizontal([Constraint::Min(0), Constraint::Length(32)]).areas(inner);
 
             use crate::instance::runtime::RunState;
-            let run_state = crate::instance::runtime::get(&inst.name);
+            let run_state = crate::instance::runtime::get(inst.dir_name());
 
             match run_state {
                 Some(RunState::Authenticating)

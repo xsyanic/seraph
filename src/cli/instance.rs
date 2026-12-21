@@ -118,6 +118,7 @@ async fn launch_instance(matches: &ArgMatches) -> CliResult {
     let instances_dir = crate::config::SETTINGS.read().paths.resolve_instances_dir();
     let meta_dir = crate::config::SETTINGS.read().paths.resolve_meta_dir();
     let config = manager.load_one(name)?;
+    let dir_name = config.dir_name().to_owned();
 
     crate::instance::launch::launch(&config, &instances_dir, &meta_dir, None)
         .await
@@ -126,7 +127,7 @@ async fn launch_instance(matches: &ArgMatches) -> CliResult {
     // poll until the game process exits. in CLI mode this blocks here
     // so the user gets a proper exit code at the end.
     loop {
-        match crate::instance::runtime::get(name) {
+        match crate::instance::runtime::get(&dir_name) {
             Some(RunState::Crashed(Some(code))) => {
                 return Err(io::Error::other(format!("Game exited with status {code}")).into());
             }

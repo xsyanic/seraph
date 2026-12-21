@@ -125,7 +125,7 @@ impl SettingsState {
     }
 
     fn update_for_instance(&mut self, instance: Option<&InstanceConfig>) {
-        let instance_name = instance.map(|inst| inst.name.clone());
+        let instance_name = instance.map(|inst| inst.dir_name().to_owned());
         let active_profile = instance.and_then(|inst| inst.config_sync_profile.clone());
         let active_profile = active_profile
             .filter(|profile| self.profiles.iter().any(|candidate| candidate == profile));
@@ -140,7 +140,7 @@ impl SettingsState {
             let settings = SETTINGS.read();
             let cwd = self
                 .instances_dir
-                .join(&instance.name)
+                .join(instance.dir_name())
                 .join(crate::storage::MINECRAFT_DIR_NAME);
             let environment = crate::instance::java::merge_environment(
                 &settings.defaults.environment,
@@ -156,7 +156,10 @@ impl SettingsState {
                 &environment,
             );
             let key = (instance.created, java_path_key(&java, &cwd, &environment));
-            let cached = self.java_cache.entry(instance.name.clone()).or_default();
+            let cached = self
+                .java_cache
+                .entry(instance.dir_name().to_owned())
+                .or_default();
             if cached.key.as_ref() != Some(&key) {
                 cached.key = Some(key);
                 cached.result = Default::default();

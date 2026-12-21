@@ -5,7 +5,7 @@ use super::*;
 use crate::tui::tests::harness::UiHarness;
 
 #[test]
-fn renaming_instance_releases_active_watchers() {
+fn renaming_instance_keeps_directory_and_active_watchers() {
     let mut ui = UiHarness::new();
     ui.add_instance("2.3.6");
     let old_dir = ui.instance_path("2.3.6");
@@ -15,7 +15,7 @@ fn renaming_instance_releases_active_watchers() {
     std::fs::create_dir_all(&mods_dir).unwrap();
     ui.app.instances_state.list_state.selected = Some(0);
     ui.app.sync_instance_content();
-    ui.app.mods_state.watch_dir(mods_dir);
+    ui.app.mods_state.watch_dir(mods_dir.clone());
     let config_path = old_dir.join("instance.json");
     ui.app.watch_edited_config(&config_path).unwrap();
 
@@ -24,9 +24,10 @@ fn renaming_instance_releases_active_watchers() {
         .expect("rename instance with active watchers");
 
     let new_dir = ui.instance_path("1.21.11 fabric");
-    assert!(!old_dir.exists());
-    assert!(new_dir.exists());
+    assert!(old_dir.exists());
+    assert!(!new_dir.exists());
     assert_eq!(ui.app.instances_state.instances[0].name, "1.21.11 fabric");
+    assert_eq!(ui.app.instances_state.instances[0].dir_name(), "2.3.6");
     assert_eq!(
         ui.app
             .instance_manager
@@ -38,9 +39,26 @@ fn renaming_instance_releases_active_watchers() {
     assert_eq!(ui.app.edited_config_watches.len(), 1);
     assert_eq!(
         ui.app.edited_config_watches[0].path,
-        std::path::absolute(new_dir.join("instance.json")).unwrap()
+        std::path::absolute(&config_path).unwrap()
     );
-    assert!(ui.app.mods_state.watched_dir().is_none());
+    assert_eq!(ui.app.mods_state.watched_dir(), Some(mods_dir.as_path()));
+}
+
+#[test]
+fn reloading_edited_instance_json_updates_display_name_in_place() {
+    let mut ui = UiHarness::new();
+    ui.add_instance("FolderName");
+    let config_path = ui.instance_path("FolderName").join("instance.json");
+    let mut json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&config_path).unwrap()).unwrap();
+    json["name"] = serde_json::Value::String("Edited Name".to_owned());
+    std::fs::write(&config_path, serde_json::to_vec_pretty(&json).unwrap()).unwrap();
+
+    ui.app.reload_edited_config(&config_path);
+
+    assert_eq!(ui.app.instances_state.instances.len(), 1);
+    assert_eq!(ui.app.instances_state.instances[0].name, "Edited Name");
+    assert_eq!(ui.app.instances_state.instances[0].dir_name(), "FolderName");
 }
 
 #[test]
@@ -1422,6 +1440,7 @@ fn structural_settings_update_repairs_runtime_before_persisting() {
         let manager = InstanceManager::new(&instances_dir, &meta_dir);
         let mut previous = crate::instance::InstanceConfig {
             name: "Migrating".to_owned(),
+            dir_name: String::new(),
             game_version: "1.20.1".to_owned(),
             loader: crate::instance::ModLoader::Vanilla,
             loader_version: None,
@@ -1524,6 +1543,7 @@ fn failed_structural_settings_update_keeps_previous_config() {
         let manager = InstanceManager::new(&instances_dir, &meta_dir);
         let previous = crate::instance::InstanceConfig {
             name: "Stable".to_owned(),
+            dir_name: String::new(),
             game_version: "1.20.1".to_owned(),
             loader: crate::instance::ModLoader::Vanilla,
             loader_version: None,

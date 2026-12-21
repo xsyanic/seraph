@@ -95,7 +95,7 @@ pub async fn execute_import(
     manager: &InstanceManager,
     config: &crate::instance::InstanceConfig,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    crate::instance::manager::validate_name(&config.name)?;
+    crate::instance::manager::validate_name(config.dir_name())?;
     tracing::info!(
         "Importing MultiMC/Prism pack '{}' as instance '{}'",
         summary.name,
@@ -104,7 +104,7 @@ pub async fn execute_import(
 
     let minecraft_dir = manager
         .instances_dir
-        .join(&config.name)
+        .join(config.dir_name())
         .join(crate::storage::MINECRAFT_DIR_NAME);
     extract_mmc_archive(&summary.archive_path, &minecraft_dir)?;
 

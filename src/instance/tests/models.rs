@@ -7,6 +7,7 @@ use super::*;
 fn instance_config_roundtrips_through_json() {
     let config = InstanceConfig {
         name: "test".to_string(),
+        dir_name: String::new(),
         game_version: "1.20.1".to_string(),
         loader: ModLoader::Fabric,
         loader_version: Some("0.15.0".to_string()),
@@ -69,6 +70,7 @@ fn instance_config_accepts_numeric_memory() {
 fn window_defaults_are_inherited_only_when_explicitly_enabled() {
     let mut config = InstanceConfig {
         name: "test".to_owned(),
+        dir_name: String::new(),
         game_version: "1.21.1".to_owned(),
         loader: ModLoader::Vanilla,
         loader_version: None,

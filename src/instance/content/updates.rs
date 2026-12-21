@@ -260,15 +260,16 @@ fn publish_current_snapshot(
 }
 
 fn publish_snapshot(instance: &InstanceConfig, snapshot: UpdateSnapshot) {
+    let instance_key = instance.dir_name();
     if let Ok(mut pending) = PENDING_UPDATE_SNAPSHOTS.lock() {
         pending.retain(|pending| {
-            pending.instance_name != instance.name
+            pending.instance_name != instance_key
                 || pending.instance_created != instance.created
                 || pending.snapshot.game_version != snapshot.game_version
                 || pending.snapshot.loader != snapshot.loader
         });
         pending.push(PendingUpdateSnapshot {
-            instance_name: instance.name.clone(),
+            instance_name: instance_key.to_owned(),
             instance_created: instance.created,
             snapshot,
         });

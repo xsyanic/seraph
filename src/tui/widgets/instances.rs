@@ -64,7 +64,7 @@ pub fn spawn_modpack_update_check(instance: &InstanceConfig) {
                 )
             });
         if let Ok(mut pending) = PENDING_MODPACK_UPDATES.lock() {
-            pending.push((instance.name, source, update));
+            pending.push((instance.dir_name().to_owned(), source, update));
             crate::feedback::request_redraw();
         }
     });
@@ -169,12 +169,12 @@ impl State {
         self.show_import_popup
     }
 
-    pub fn remove_instance(&mut self, name: &str) {
+    pub fn remove_instance(&mut self, dir_name: &str) {
         let before = self.instances.len();
-        self.instances.retain(|i| i.name != name);
+        self.instances.retain(|i| i.dir_name() != dir_name);
         let after = self.instances.len();
         if after < before {
-            self.modpack_updates.remove(name);
+            self.modpack_updates.remove(dir_name);
             self.update_scrollbar();
         }
     }
@@ -183,20 +183,20 @@ impl State {
         let Ok(mut pending) = PENDING_MODPACK_UPDATES.lock() else {
             return;
         };
-        for (name, source, update) in pending.drain(..) {
+        for (dir_name, source, update) in pending.drain(..) {
             if self
                 .instances
                 .iter()
-                .find(|instance| instance.name == name)
+                .find(|instance| instance.dir_name() == dir_name)
                 .and_then(|instance| instance.modpack_source.as_ref())
                 != Some(&source)
             {
                 continue;
             }
             if let Some(update) = update {
-                self.modpack_updates.insert(name, update);
+                self.modpack_updates.insert(dir_name, update);
             } else {
-                self.modpack_updates.remove(&name);
+                self.modpack_updates.remove(&dir_name);
             }
         }
     }
@@ -209,15 +209,15 @@ impl State {
 
     pub fn selected_modpack_update(&self) -> Option<crate::net::modrinth::VersionInfo> {
         self.selected_instance()
-            .and_then(|instance| self.modpack_updates.get(&instance.name))
+            .and_then(|instance| self.modpack_updates.get(instance.dir_name()))
             .cloned()
     }
 
-    pub fn replace_instance(&mut self, old_name: &str, instance: InstanceConfig) {
+    pub fn replace_instance(&mut self, old_dir_name: &str, instance: InstanceConfig) {
         if let Some(existing) = self
             .instances
             .iter_mut()
-            .find(|i| i.name == old_name || i.name == instance.name)
+            .find(|i| i.dir_name() == old_dir_name || i.dir_name() == instance.dir_name())
         {
             *existing = instance;
         } else {
@@ -359,7 +359,7 @@ pub fn render(frame: &mut Frame, area: Rect, focused: FocusedArea, state: &mut S
             Line::from(spans)
         };
 
-        let (meta_text, meta_text_style) = match get_run_state(&instance.name) {
+        let (meta_text, meta_text_style) = match get_run_state(instance.dir_name()) {
             Some(RunState::Authenticating) => (
                 "Authenticating".to_string(),
                 Style::default().fg(theme.success()),

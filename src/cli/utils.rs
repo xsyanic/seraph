@@ -21,10 +21,8 @@ pub fn required_arg<'a>(matches: &'a ArgMatches, name: &str) -> Result<&'a str, 
 }
 
 // A directory without instance.json is not an instance.
-pub fn require_instance(instances_dir: &std::path::Path, name: &str) -> Result<(), io::Error> {
-    crate::instance::manager::validate_name(name).map_err(io::Error::other)?;
-    if !instances_dir.join(name).join("instance.json").exists() {
-        return Err(io::Error::other(format!("Instance '{name}' not found")));
-    }
-    Ok(())
+pub fn require_instance(instances_dir: &std::path::Path, name: &str) -> Result<String, io::Error> {
+    crate::instance::InstanceManager::new(instances_dir, "")
+        .resolve_dir_name(name)
+        .map_err(io::Error::other)
 }

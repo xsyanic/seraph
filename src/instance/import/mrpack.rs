@@ -150,7 +150,7 @@ pub async fn execute_import(
     manager: &InstanceManager,
     config: &crate::instance::InstanceConfig,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    crate::instance::manager::validate_name(&config.name)?;
+    crate::instance::manager::validate_name(config.dir_name())?;
     tracing::info!(
         "Importing Modrinth pack '{}' as instance '{}'",
         summary.name,
@@ -159,7 +159,7 @@ pub async fn execute_import(
 
     let minecraft_dir = manager
         .instances_dir
-        .join(&config.name)
+        .join(config.dir_name())
         .join(crate::storage::MINECRAFT_DIR_NAME);
 
     let index = parse_mrpack(&summary.archive_path)
@@ -168,7 +168,7 @@ pub async fn execute_import(
     extract_overrides(&summary.archive_path, &minecraft_dir)?;
     seed_content_manifest(
         &index,
-        &InstancePaths::new(manager.instances_dir.join(&config.name)),
+        &InstancePaths::new(manager.instances_dir.join(config.dir_name())),
     )?;
 
     tracing::info!(

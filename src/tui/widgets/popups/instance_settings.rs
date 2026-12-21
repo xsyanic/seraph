@@ -118,7 +118,7 @@ impl State {
             .read()
             .paths
             .resolve_instances_dir()
-            .join(&instance.name)
+            .join(instance.dir_name())
             .join(crate::storage::MINECRAFT_DIR_NAME);
         Self::with_accounts(
             instance,
@@ -1129,8 +1129,8 @@ impl State {
         self.runtime_update_pending = true;
     }
 
-    pub fn runtime_update_pending_for(&self, name: &str) -> bool {
-        self.runtime_update_pending && self.draft.name == name
+    pub fn runtime_update_pending_for(&self, dir_name: &str) -> bool {
+        self.runtime_update_pending && self.draft.dir_name() == dir_name
     }
 
     pub fn mark_saved(&mut self, saved: &InstanceConfig, desktop: bool) {
@@ -1890,6 +1890,7 @@ mod tests {
     fn instance() -> InstanceConfig {
         InstanceConfig {
             name: "test".to_owned(),
+            dir_name: String::new(),
             game_version: "1.21.1".to_owned(),
             loader: ModLoader::Fabric,
             loader_version: Some("0.16.0".to_owned()),

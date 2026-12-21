@@ -21,8 +21,8 @@ pub async fn handle_log(matches: &ArgMatches) -> CliResult {
 
 fn list_logs(instance: &str) -> CliResult {
     let instances_dir = crate::config::SETTINGS.read().paths.resolve_instances_dir();
-    require_instance(&instances_dir, instance)?;
-    let rows = crate::instance::logs::files::scan_log_files(&instances_dir, instance)
+    let dir_name = require_instance(&instances_dir, instance)?;
+    let rows = crate::instance::logs::files::scan_log_files(&instances_dir, &dir_name)
         .into_iter()
         .map(|entry| {
             let size = std::fs::metadata(&entry.path)
@@ -41,8 +41,8 @@ async fn show_log(matches: &ArgMatches) -> CliResult {
     let file = matches.get_one::<String>("file").map(String::as_str);
     let follow = matches.get_flag("follow");
     let instances_dir = crate::config::SETTINGS.read().paths.resolve_instances_dir();
-    require_instance(&instances_dir, instance)?;
-    let path = resolve_log_path(&instances_dir, instance, file)?;
+    let dir_name = require_instance(&instances_dir, instance)?;
+    let path = resolve_log_path(&instances_dir, &dir_name, file)?;
 
     if follow {
         use std::io::Write;

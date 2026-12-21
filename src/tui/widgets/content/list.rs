@@ -1318,13 +1318,9 @@ impl ContentListState {
         removed
     }
 
+    #[cfg(test)]
     pub(crate) fn watched_dir(&self) -> Option<&std::path::Path> {
         self.watched_dir.as_deref()
-    }
-
-    pub(crate) fn stop_watching(&mut self) -> Option<std::path::PathBuf> {
-        self._watcher = None;
-        self.watched_dir.take()
     }
 
     pub fn watch_dir(&mut self, dir: std::path::PathBuf) {
